@@ -11,6 +11,7 @@ import { CryptoService } from '../crypto/crypto.service';
 import { OcrService, OcrResult } from '../ocr/ocr.service';
 import { UploadBillDto } from './dto/upload-bill.dto';
 import { ConfirmBillDto } from './dto/confirm-bill.dto';
+import { TravelsService } from '../travels/travels.service';
 
 @Injectable()
 export class BillsService {
@@ -19,6 +20,7 @@ export class BillsService {
     private readonly storageService: StorageService,
     private readonly cryptoService: CryptoService,
     private readonly ocrService: OcrService,
+    private readonly travelsService: TravelsService,
   ) {}
 
   /**
@@ -39,6 +41,21 @@ export class BillsService {
       if (!view) {
         throw new BadRequestException('The selected view does not exist.');
       }
+    }
+
+    let travelId: string | null = null;
+    let travelIsPersonal = false;
+    if (dto.travelId) {
+      const travel = await this.prisma.travel.findFirst({ where: { id: dto.travelId, userId } });
+      if (!travel) {
+        throw new BadRequestException('The selected travel does not exist.');
+      }
+      travelId = travel.id;
+      travelIsPersonal = travel.type === 'PERSONAL';
+    } else {
+      const active = await this.travelsService.findActiveTravel(userId);
+      travelId = active?.id ?? null;
+      travelIsPersonal = active?.type === 'PERSONAL';
     }
 
     let ocrResult: OcrResult;
@@ -74,11 +91,13 @@ export class BillsService {
     const stored = await this.storageService.saveEncryptedFile(file, userId);
 
     try {
-      const isPersonal = dto.isPersonal === 'true';
+      // Bills from a personal travel default to personal unless the upload says otherwise.
+      const isPersonal = dto.isPersonal !== undefined ? dto.isPersonal === 'true' : travelIsPersonal;
       const bill = await this.prisma.bill.create({
         data: {
           userId,
           viewId: dto.viewId || null,
+          travelId,
           category: dto.category || ocrResult.suggestedCategory || 'Meals',
           subcategory: dto.subcategory || ocrResult.suggestedSubcategory || 'Team Meals',
           isPersonal,
@@ -94,6 +113,7 @@ export class BillsService {
 
       return {
         billId: bill.id,
+        travelId,
         status: bill.status,
         message: 'Bill uploaded successfully. Review the extracted details.',
       };
@@ -221,7 +241,7 @@ export class BillsService {
 
     const bills = await this.prisma.bill.findMany({
       where,
-      include: { view: true, shares: true },
+      include: { view: true, shares: true, travel: true },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -250,6 +270,7 @@ export class BillsService {
         isPersonal: b.isPersonal,
         mimeType: b.mimeType,
         view: b.view ? { id: b.view.id, name: b.view.name } : null,
+        travel: b.travel ? { id: b.travel.id, name: b.travel.name } : null,
         sharesCount: b.shares.length,
         createdAt: b.createdAt,
         deletedAt: b.deletedAt,

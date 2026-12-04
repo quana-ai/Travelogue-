@@ -2,9 +2,13 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api, getToken, removeToken, saveUser, setToken } from '@/lib/api';
+import {
+  ConfirmDialog, Icon, MENU_TITLES, MenuPanel, MenuPanelBody, ScanButton, StatusNotice, SUPPORT_ITEMS, Travel,
+  TravelDashboard, TravelForm, TravelHistory, TravelHomeCard, TravelsList,
+} from './travel';
 
 /* ===================== TYPES ===================== */
-type Screen = 'auth' | 'dash' | 'scan' | 'prev' | 'save' | 'ext' | 'bills' | 'cont' | 'cats' | 'shared';
+type Screen = 'auth' | 'dash' | 'scan' | 'prev' | 'save' | 'ext' | 'bills' | 'cont' | 'cats' | 'shared' | 'travels' | 'history';
 
 const FIELDS: [string, string][] = [
   ['m', 'Merchant / business name'],
@@ -21,7 +25,7 @@ const EXPIRY_OPTS = ['Never', 'In 7 days', 'In 30 days', 'In 90 days'];
 
 /* ===================== HELPERS ===================== */
 const money = (v: string, c = 'INR') =>
-  v ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: c || 'INR' }).format(+v) : '—';
+  v ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: c || 'INR' }).format(+String(v).replace(/,/g, '')) : '—';
 
 const fdate = (d: string) =>
   d ? new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -42,6 +46,8 @@ const normalizeBill = (bill: any) => ({
   cat: bill.category || '',
   sub: bill.subcategory || '',
   pers: Boolean(bill.isPersonal),
+  travelId: bill.travel?.id || '',
+  travelName: bill.travel?.name || '',
   mimeType: bill.mimeType || '',
   st: bill.status === 'VERIFIED' ? 'Verified'
     : bill.status === 'PROCESSING' ? 'Processing'
@@ -66,6 +72,11 @@ const ini = (n: string) =>
   n.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(Boolean).map((x: string) => x[0]).slice(0, 2).join('').toUpperCase() || '?';
 
 const NOW = new Date();
+
+const SCREEN_TITLES: Partial<Record<Screen, string>> = {
+  dash: 'Dashboard', bills: 'My Bills', cont: 'Views', cats: 'Categories', shared: 'Shared',
+  travels: 'Travels', history: 'History', scan: 'Scan bill', prev: 'Scan bill', save: 'Save bill', ext: 'Review bill',
+};
 
 /* ===================== SVG ICONS ===================== */
 const ShareIcon = () => (
@@ -222,6 +233,35 @@ export default function Home() {
   const [savingBill, setSavingBill] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const savingRef = useRef(false);
+
+  /* --- travels --- */
+  const [travels, setTravels] = useState<Travel[]>([]);
+  const [activeTravel, setActiveTravel] = useState<Travel | null>(null);
+  const [travelFormOpen, setTravelFormOpen] = useState(false);
+  const [openTravelId, setOpenTravelId] = useState<string | null>(null);
+  const [travelRev, setTravelRev] = useState(0);
+  const [menuPanel, setMenuPanel] = useState<MenuPanel | null>(null);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [navMoreOpen, setNavMoreOpen] = useState(false);
+  const [confirmForever, setConfirmForever] = useState<any>(null);
+  const [confirmView, setConfirmView] = useState<{ id: string; name: string } | null>(null);
+
+  const refreshTravels = async () => {
+    try {
+      const list: Travel[] = await api.getTravels();
+      setTravels(list);
+      setActiveTravel(list.filter(t => t.isActive).sort((a, b) => +new Date(b.startAt) - +new Date(a.startAt))[0] || null);
+    } catch {
+      /* travels are optional; bill features keep working without them */
+    }
+  };
+
+  // Bills changed (scan, save, delete, restore): refresh travel totals and the active travel.
+  useEffect(() => {
+    if (screen === 'auth' || !getToken()) return;
+    void refreshTravels();
+    setTravelRev(r => r + 1);
+  }, [bills, screen === 'auth']); // eslint-disable-line react-hooks/exhaustive-deps
 
   const applyProfile = (profile: any) => {
     const name = profile?.name?.trim() || profile?.contact || 'User';
@@ -405,8 +445,8 @@ export default function Home() {
     }
   };
 
-  const deleteForever = async (b: any) => {
-    if (!window.confirm(`Permanently delete the bill from ${b.m}? This also deletes its image and cannot be undone.`)) return;
+  const deleteForever = (b: any) => setConfirmForever(b);
+  const deleteForeverNow = async (b: any) => {
     try {
       await api.deleteBill(String(b.id), true);
       await loadDeleted();
@@ -511,6 +551,7 @@ export default function Home() {
       setSharedView(null);
     }
     window.scrollTo(0, 0);
+    document.querySelector('.app main')?.scrollTo(0, 0);
   }, [screen, billsLoaded]);
 
   const goBack = () => {
@@ -528,6 +569,8 @@ export default function Home() {
     { id: 'cont', label: 'Views', icon: '▣' },
     { id: 'cats', label: 'Categories', icon: '≡' },
     { id: 'shared', label: 'Shared', icon: '⇄' },
+    { id: 'travels', label: 'Travels', icon: '✈' },
+    { id: 'history', label: 'History', icon: '◷' },
   ] as const;
 
   /* ===================== AUTH ===================== */
@@ -998,6 +1041,10 @@ export default function Home() {
     removeToken();
     setUser({ first: 'User', initials: 'U', name: 'User', id: '' });
     setBills([]);
+    setTravels([]);
+    setActiveTravel(null);
+    setOpenTravelId(null);
+    setMenuPanel(null);
     setViews([]);
     setConts([]);
     setCats({});
@@ -1113,6 +1160,18 @@ export default function Home() {
       if (bills.length) { setAddBillsTo(created.name); setModal('addBills'); }
     } catch (error) {
       setContMsg(error instanceof Error ? error.message : 'Could not create view.');
+    }
+  };
+
+  const deleteViewNow = async (v: { id: string; name: string }) => {
+    try {
+      await api.deleteView(v.id);
+      setViews(current => current.filter((x: any) => x.id !== v.id));
+      setConts(current => current.filter(c => c !== v.name));
+      await refreshBills();
+      toast('View deleted');
+    } catch (error) {
+      toast(`Could not delete view: ${error instanceof Error ? error.message : 'Request failed'}`);
     }
   };
 
@@ -1316,7 +1375,7 @@ export default function Home() {
   /* ===================== RENDER HELPERS ===================== */
   const isAuth = screen === 'auth';
   // Main sections are reached from the nav; Back is only for sub-screens (photo check, save, review).
-  const showBack = !['auth', 'dash', 'bills', 'cont', 'cats', 'shared'].includes(screen);
+  const showBack = !['auth', 'dash', 'bills', 'cont', 'cats', 'shared', 'travels', 'history'].includes(screen);
   const navActive = (id: string) => screen === id || (screen === 'ext' && id === 'bills');
 
   const BillItem = ({ b }: { b: any }) => {
@@ -1471,6 +1530,56 @@ export default function Home() {
       <input ref={camInputRef} type="file" accept="image/*" capture="environment" hidden onChange={handleFileChange} />
 
       <div className="mock">Bill files are encrypted at rest. Review extracted details before saving.</div>
+      {!isAuth && (
+        <header className="tv-topbar">
+          <div className="tv-tb-l">
+            <span className="tv-tb-logo"><AppMark size={20} /></span>
+            <b className="tv-tb-name">Travelogue</b>
+            <span className="tv-tb-sub">/ {SCREEN_TITLES[screen] || 'Dashboard'}</span>
+          </div>
+          <div className="tv-tb-r">
+            <button type="button" className="tv-burger" aria-haspopup="dialog" aria-expanded={moreOpen} aria-label="Open menu" onClick={() => setMoreOpen(true)}>
+              <Icon name="menu" size={22} />
+            </button>
+          </div>
+          {moreOpen && (
+            <div className="tv-drawer-back" onClick={e => { if (e.target === e.currentTarget) setMoreOpen(false); }}
+              onKeyDown={e => { if (e.key === 'Escape') setMoreOpen(false); }}>
+              <aside className="tv-drawer more-menu" role="dialog" aria-modal="true" aria-label="Menu">
+                <div className="tv-drawer-head">
+                  <i className="av">{user.initials}</i>
+                  <b className="tv-dname">{user.name}</b>
+                  <button type="button" className="tv-drawer-x" aria-label="Close menu" autoFocus onClick={() => setMoreOpen(false)}><Icon name="x" size={20} /></button>
+                </div>
+                <button type="button" className="tv-sup-head" aria-expanded={supportOpen} onClick={() => setSupportOpen(o => !o)}>
+                  <span className="tv-mi"><Icon name="support" size={22} /></span>
+                  <span className="g"><b>Support</b><span className="sm mut">Help, data safety, bugs</span></span>
+                  <span className={`tv-chev${supportOpen ? ' open' : ''}`}><Icon name="chevron" size={18} /></span>
+                </button>
+                {supportOpen && (
+                  <div className="tv-sub">
+                    {SUPPORT_ITEMS.map(it => (
+                      <button key={it.id} type="button" onClick={() => { setMoreOpen(false); setMenuPanel(it.id); }}>
+                        <Icon name={it.icon} size={19} />{it.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="tv-theme">
+                  <b>Theme</b>
+                  <div className="tv-theme-seg" role="group" aria-label="Theme">
+                    <button type="button" className={theme === 'light' ? 'on' : ''} aria-pressed={theme === 'light'} aria-label="Light mode" title="Light mode" onClick={() => applyTheme('light')}><Icon name="sun" size={19} /></button>
+                    <button type="button" className={theme === 'dark' ? 'on' : ''} aria-pressed={theme === 'dark'} aria-label="Dark mode" title="Dark mode" onClick={() => applyTheme('dark')}><Icon name="moon" size={18} /></button>
+                  </div>
+                </div>
+                <button type="button" className="logout-btn tv-logout" onClick={() => { setMoreOpen(false); logout(); }}>
+                  Log out
+                </button>
+              </aside>
+            </div>
+          )}
+        </header>
+      )}
       <div className={`app${isAuth ? ' auth' : ''}`} style={{ gridTemplateColumns: isAuth ? '1fr' : undefined }}>
         {/* ===== SIDEBAR ===== */}
         {!isAuth && (
@@ -1491,54 +1600,27 @@ export default function Home() {
         {/* ===== MAIN ===== */}
         <main>
           {/* Top Header */}
-          <header className={`top${screen === 'dash' ? ' top-dash' : ''}${!isAuth ? ' top-dark' : ''}`}>
+          {(isAuth || showBack) && (
+          <header className={`top${screen === 'dash' ? ' top-dash' : ''}${!isAuth ? ' top-sub' : ''}`}>
             <div className="tl">
               {showBack && (
                 <button className="back" onClick={goBack} aria-label="Go back">‹ Back</button>
               )}
-              {!isAuth && screen === 'dash' ? (
-                <div className="hello">
-                  <i className="av">{user.initials}</i>
-                  <b>{user.name}</b>
-                </div>
-              ) : (
+              {isAuth && (
                 <div className="brand" aria-label="Travelogue">
                   <AppMark />
                 </div>
               )}
             </div>
             <div className="tr">
-              {isAuth ? (
+              {isAuth && (
                 <button className="tbtn" onClick={toggleTheme} aria-label="Switch theme">
                   {theme === 'dark' ? <><span>☀</span><span className="tt"> Light mode</span></> : <><span>☾</span><span className="tt"> Dark mode</span></>}
                 </button>
-              ) : (
-                <div className="profile-menu-wrap">
-                  <button
-                    type="button"
-                    className="tbtn icon-btn burger"
-                    aria-haspopup="menu"
-                    aria-expanded={moreOpen}
-                    aria-label="Menu"
-                    onClick={() => setMoreOpen(open => !open)}
-                  >
-                    <span aria-hidden="true">☰</span>
-                  </button>
-                  {moreOpen && (
-                    <>
-                      <div className="menu-scrim" onClick={() => setMoreOpen(false)} />
-                      <div className="profile-menu more-menu" role="menu">
-                        <button type="button" role="menuitem" onClick={() => openPanel('prefs')}><span aria-hidden="true">⚙</span> Preferences</button>
-                        <button type="button" role="menuitem" className="logout-btn" onClick={() => { setMoreOpen(false); logout(); }}>
-                          <span aria-hidden="true">↪</span> Log Off
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
               )}
             </div>
           </header>
+          )}
 
           {/* ===== AUTH SCREEN ===== */}
           {screen === 'auth' && (
@@ -1622,6 +1704,7 @@ export default function Home() {
                   )}
                 </div>
               </nav>
+              <TravelHomeCard active={activeTravel} onCreate={() => setTravelFormOpen(true)} onOpen={id => { setOpenTravelId(id); show('travels'); }} />
               {(() => {
                 const inRange = (b: any) => {
                   const d = String(b.date || '').slice(0, 10);
@@ -1705,9 +1788,32 @@ export default function Home() {
                   </>
                 );
               })()}
-              <div className="scan-dock">
-                <button className="btn p scanbig" onClick={goScan}>📷 Scan Bill</button>
-              </div>
+              <ScanButton active={activeTravel} onScan={goScan} />
+            </section>
+          )}
+
+          {/* ===== TRAVELS ===== */}
+          {screen === 'travels' && (
+            <section id="s-travels">
+              {openTravelId ? (
+                <>
+                  <button type="button" className="btn lnk tv-back" onClick={() => setOpenTravelId(null)}>‹ All travels</button>
+                  <TravelDashboard key={openTravelId + ':' + travelRev} travelId={openTravelId} onChanged={() => void refreshTravels()}
+                    onOpenBill={id => void openBillModal(id)} onScan={goScan}
+                    onDeleted={() => { setOpenTravelId(null); void refreshTravels(); void refreshBills(); toast('Travel deleted'); }} />
+                </>
+              ) : (
+                <TravelsList travels={travels} onOpen={setOpenTravelId} onCreate={() => setTravelFormOpen(true)}
+                  onChanged={() => { void refreshTravels(); void refreshBills(); toast('Travel deleted'); }} />
+              )}
+              <ScanButton active={activeTravel} onScan={goScan} />
+            </section>
+          )}
+
+          {/* ===== TRAVEL HISTORY ===== */}
+          {screen === 'history' && (
+            <section id="s-history">
+              <TravelHistory travels={travels} bills={bills} onOpen={id => { setOpenTravelId(id); show('travels'); }} />
             </section>
           )}
 
@@ -1912,7 +2018,7 @@ export default function Home() {
                   <div className="empty">
                     No bills yet.
                     <div className="acts" style={{ justifyContent: 'center' }}>
-                      <button className="btn p" onClick={goScan}>Scan your first bill</button>
+                      <ScanButton active={activeTravel} onScan={goScan} inline />
                     </div>
                   </div>
                 ) : !filteredBills.length ? (
@@ -1963,6 +2069,7 @@ export default function Home() {
                       <div className="vseg" role="group" aria-label={`Actions for ${c}`}>
                         <button onClick={() => openAddBills(c)}>Add bills</button>
                         <button onClick={() => openShare('v', c)}>Share</button>
+                        <button className="tv-vdel" onClick={() => { const v = views.find((x: any) => x.name === c); if (v) setConfirmView({ id: v.id, name: v.name }); }} aria-label={`Delete view ${c}`}>Delete</button>
                       </div>
                     </div>
                   );
@@ -2086,38 +2193,73 @@ export default function Home() {
 
       {/* ===== BOTTOM NAV (mobile) ===== */}
       {!isAuth && screen !== 'scan' && screen !== 'ext' && (
-        <nav className="bnav" id="nav2">
-          {NAV_ITEMS.map(n => (
-            <button key={n.id} className={`nav${navActive(n.id) ? ' on' : ''}`} onClick={() => show(n.id as Screen)}>
-              <span aria-hidden="true">{n.icon}</span>
-              {n.label}
+        <>
+          {navMoreOpen && (
+            <div className="tv-bmore-back" onClick={() => setNavMoreOpen(false)}>
+              <div className="tv-bmore" role="menu" aria-label="More" onClick={e => e.stopPropagation()}>
+                {NAV_ITEMS.slice(3).map(n => (
+                  <button key={n.id} type="button" role="menuitem" className={navActive(n.id) ? 'on' : ''}
+                    onClick={() => { setNavMoreOpen(false); show(n.id as Screen); }}>
+                    <span aria-hidden="true">{n.icon}</span>
+                    {n.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <nav className="bnav tv-bnav4" id="nav2">
+            {NAV_ITEMS.slice(0, 3).map(n => (
+              <button key={n.id} className={`nav${navActive(n.id) ? ' on' : ''}`} onClick={() => { setNavMoreOpen(false); show(n.id as Screen); }}>
+                <span aria-hidden="true">{n.icon}</span>
+                {n.label}
+              </button>
+            ))}
+            <button type="button" className={`nav${navMoreOpen || NAV_ITEMS.slice(3).some(n => navActive(n.id)) ? ' on' : ''}`}
+              aria-haspopup="menu" aria-expanded={navMoreOpen} onClick={() => setNavMoreOpen(o => !o)}>
+              <span aria-hidden="true">⋯</span>
+              More
             </button>
-          ))}
-        </nav>
+          </nav>
+        </>
       )}
+
+      {/* ===== TRAVEL: creation form, menu panels, status pop-ups ===== */}
+      {travelFormOpen && (
+        <TravelForm onClose={() => setTravelFormOpen(false)} onCreated={t => {
+          setTravelFormOpen(false);
+          void refreshTravels();
+          toast(t.isActive ? `${t.name} started. New scans are added to it.` : `${t.name} created`);
+        }} />
+      )}
+      {menuPanel && (
+        <div className="tv-modal-back" onClick={e => { if (e.target === e.currentTarget) setMenuPanel(null); }}>
+          <div className="tv-modal" role="dialog" aria-modal="true" aria-labelledby="tv-menu-title">
+            <div className="tv-modal-head">
+              <h3 id="tv-menu-title">{MENU_TITLES[menuPanel]}</h3>
+              <button type="button" className="x" onClick={() => setMenuPanel(null)} aria-label="Close"></button>
+            </div>
+            <MenuPanelBody key={menuPanel} panel={menuPanel} />
+          </div>
+        </div>
+      )}
+      {!isAuth && <StatusNotice travels={travels} />}
 
       {/* ===== SHEETS: scan choice, favourites, deleted, reports ===== */}
       {panel !== 'none' && (
-        <div className="sheet-backdrop" onClick={e => { if (e.target === e.currentTarget) setPanel('none'); }}>
+        <div className={`sheet-backdrop${panel === 'scan' ? ' tv-sheet-mid' : ''}`} onClick={e => { if (e.target === e.currentTarget) setPanel('none'); }}>
           <section className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
             <div className="sheet-grab" aria-hidden="true" />
             <div className="sheet-head">
               <h2 id="sheet-title">
-                {panel === 'scan' ? 'Add a bill' : panel === 'fav' ? 'Favourite bills' : panel === 'deleted' ? 'Deleted bills' : panel === 'prefs' ? 'Preferences' : panel === 'range' ? 'Date range' : 'Reports'}
+                {panel === 'scan' ? 'Scan a bill' : panel === 'fav' ? 'Favourite bills' : panel === 'deleted' ? 'Deleted bills' : panel === 'prefs' ? 'Preferences' : panel === 'range' ? 'Date range' : 'Reports'}
               </h2>
-              <button type="button" className="x" onClick={() => setPanel('none')} aria-label="Close">×</button>
+              <button type="button" className="x" onClick={() => setPanel('none')} aria-label="Close"></button>
             </div>
 
             {panel === 'scan' && (
-              <div className="choice-list">
-                <button type="button" className="choice" onClick={openCam}>
-                  <span className="ci" aria-hidden="true">📷</span>
-                  <span className="g"><b>Take a photo</b><span className="sm mut">Opens the camera. Capture the bill, then check the photo.</span></span>
-                </button>
-                <button type="button" className="choice" onClick={goUpload}>
-                  <span className="ci" aria-hidden="true">🖼</span>
-                  <span className="g"><b>Choose from gallery or files</b><span className="sm mut">A photo you already took, a screenshot, or a PDF invoice (max 10 MB).</span></span>
-                </button>
+              <div className="tv-scan-choice" role="group" aria-label="Scan a bill">
+                <button type="button" onClick={openCam}><Icon name="camera" size={26} /><b>Take a photo</b></button>
+                <button type="button" onClick={goUpload}><Icon name="image" size={26} /><b>Choose from gallery</b></button>
               </div>
             )}
 
@@ -2226,22 +2368,36 @@ export default function Home() {
       )}
 
       {confirmDel && (
-        <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) setConfirmDel(null); }}>
-          <dialog open className="edit-pop confirm-pop" role="alertdialog" aria-labelledby="cd_t" onClick={e => e.stopPropagation()}>
-            <h2 id="cd_t">Are you sure?</h2>
-            <div className="acts">
-              <button type="button" className="btn danger" onClick={() => void confirmDeleteBill()}>Confirm Delete</button>
-              <button type="button" className="btn" onClick={() => setConfirmDel(null)}>Cancel</button>
-            </div>
-          </dialog>
-        </div>
+        <ConfirmDialog
+          title="Delete this bill?"
+          message={`Are you sure you want to delete the bill from ${confirmDel.m}? It moves to Deleted bills, where you can restore it.`}
+          onCancel={() => setConfirmDel(null)}
+          onConfirm={() => confirmDeleteBill()}
+        />
+      )}
+      {confirmForever && (
+        <ConfirmDialog
+          title="Delete this bill permanently?"
+          message={`Are you sure you want to permanently delete the bill from ${confirmForever.m}? Its image is deleted too and this can't be undone.`}
+          confirmLabel="Delete forever"
+          onCancel={() => setConfirmForever(null)}
+          onConfirm={async () => { const b = confirmForever; setConfirmForever(null); await deleteForeverNow(b); }}
+        />
+      )}
+      {confirmView && (
+        <ConfirmDialog
+          title="Delete this view?"
+          message={`Are you sure you want to delete the view "${confirmView.name}"? Its bills are kept and become unassigned, and any shares of this view stop working.`}
+          onCancel={() => setConfirmView(null)}
+          onConfirm={async () => { const v = confirmView; setConfirmView(null); await deleteViewNow(v); }}
+        />
       )}
 
       {/* ===== EDIT POPUP (review screen) ===== */}
       {editKey && (
         <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) setEditKey(null); }}>
           <dialog open className="edit-pop" onClick={e => e.stopPropagation()}>
-            <button className="x" onClick={() => setEditKey(null)} aria-label="Close">×</button>
+            <button className="x" onClick={() => setEditKey(null)} aria-label="Close"></button>
             <h2>{({ date: 'Bill date', amount: 'Amount', no: 'Invoice number', m: 'Business name', tax: 'Tax', pay: 'Payment details', items: 'Items', cat: 'Category', view: 'View and type' } as Record<string, string>)[editKey]}</h2>
             {editKey === 'date' && (
               <>
@@ -2313,7 +2469,7 @@ export default function Home() {
       {/* ===== IMAGE VIEWER ===== */}
       {viewer && (
         <div className="modal-backdrop viewer" onClick={closeViewer}>
-          <button className="x" onClick={closeViewer} aria-label="Close image">×</button>
+          <button className="x" onClick={closeViewer} aria-label="Close image"></button>
           {viewer.pdf
             ? <iframe className="pdf-preview" src={viewer.url} title={viewer.title} onClick={e => e.stopPropagation()} />
             : <img src={viewer.url} alt={`Bill: ${viewer.title}`} onClick={e => e.stopPropagation()} />}
@@ -2327,7 +2483,7 @@ export default function Home() {
               <h2 id="mobile-filter-title">
                 {mobileFilter === 'views' ? 'Filter by views' : mobileFilter === 'category' ? 'Filter by category' : 'Filter by date'}
               </h2>
-              <button type="button" className="x" onClick={() => setMobileFilter(null)} aria-label="Close filters">×</button>
+              <button type="button" className="x" onClick={() => setMobileFilter(null)} aria-label="Close filters"></button>
             </div>
             {mobileFilter === 'views' && (
               <>
@@ -2408,7 +2564,7 @@ export default function Home() {
       {modal === 'billDetail' && modalBill && (
         <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) setModal('none'); }}>
           <dialog open onClick={e => e.stopPropagation()}>
-            <button className="x" onClick={() => setModal('none')} aria-label="Close">×</button>
+            <button className="x" onClick={() => setModal('none')} aria-label="Close"></button>
             <h2>{modalBill.m}</h2>
             {billFileStatus === 'loading'
               ? <p className="mut" role="status">Loading bill file…</p>
@@ -2452,7 +2608,7 @@ export default function Home() {
       {modal === 'addBills' && (
         <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) setModal('none'); }}>
           <dialog open onClick={e => e.stopPropagation()}>
-            <button className="x" onClick={() => setModal('none')} aria-label="Close">×</button>
+            <button className="x" onClick={() => setModal('none')} aria-label="Close"></button>
             <h2>Add bills to {addBillsTo}</h2>
             <p className="mut sm">Select the bills to move into this view. Each bill belongs to one view, so it leaves its current one.</p>
             {(() => {
@@ -2486,7 +2642,7 @@ export default function Home() {
       {modal === 'share' && (
         <div className="share-backdrop" onClick={e => { if (e.target === e.currentTarget) setModal('none'); }}>
           <section className="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title">
-            <button className="x" onClick={() => setModal('none')} aria-label="Close">×</button>
+            <button className="x" onClick={() => setModal('none')} aria-label="Close"></button>
             <h2 id="share-dialog-title">{shareTitle}</h2>
             <p className="mut sm" style={{ marginBottom: 10 }}>{shareSub}</p>
             <p style={{ margin: '0 0 4px' }}>
@@ -2566,7 +2722,7 @@ export default function Home() {
       {modal === 'sharedBill' && sharedViewBill && (
         <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) setModal('none'); }}>
           <dialog open onClick={e => e.stopPropagation()}>
-            <button className="x" onClick={() => setModal('none')} aria-label="Close">×</button>
+            <button className="x" onClick={() => setModal('none')} aria-label="Close"></button>
             <h2>{sharedViewBill.m}</h2>
             {billFileStatus === 'loading'
               ? <p className="mut" role="status">Loading bill file…</p>

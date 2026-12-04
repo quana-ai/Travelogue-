@@ -16,5 +16,10 @@ export class UploadBillDto {
   @IsOptional()
   @IsBooleanString()
   isPersonal?: string;
+
+  /** Optional explicit travel; when omitted the bill joins the currently active travel, if any. */
+  @IsOptional()
+  @IsString()
+  travelId?: string;
 }
 

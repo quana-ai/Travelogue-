@@ -141,6 +141,8 @@ export const api = {
       body: JSON.stringify({ viewId }),
     }),
 
+  deleteView: (viewId: string) =>
+    request(`/views/${viewId}`, { method: 'DELETE' }),
   addBillsToView: (viewId: string, billIds: string[]) =>
     request(`/views/${viewId}/bills`, {
       method: 'POST',
@@ -159,4 +161,24 @@ export const api = {
     }),
   removeShare: (shareId: string) =>
     request(`/shares/${shareId}`, { method: 'DELETE' }),
+
+  // Support
+  reportBug: (formData: FormData) =>
+    request('/support/bug', { method: 'POST', body: formData }),
+
+  // Travels
+  getTravels: () => request('/travels'),
+  getActiveTravel: () => request('/travels/active'),
+  getTravel: (travelId: string) => request(`/travels/${travelId}`),
+  createTravel: (data: { name?: string; origin: string; destination: string; places: string[]; type?: 'BUSINESS' | 'PERSONAL'; startAt: string; endAt: string }) =>
+    request('/travels', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  deleteTravel: (travelId: string) =>
+    request(`/travels/${travelId}`, { method: 'DELETE' }),
+  endTravel: (travelId: string) =>
+    request(`/travels/${travelId}/end`, { method: 'POST' }),
+  submitTravel: (travelId: string) =>
+    request(`/travels/${travelId}/submit`, { method: 'POST' }),
 };
