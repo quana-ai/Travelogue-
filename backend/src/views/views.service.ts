@@ -36,6 +36,18 @@ export class ViewsService {
     });
   }
 
+  /** Delete a view. Its bills are kept and become unassigned; shares of the view are removed. */
+  async deleteView(userId: string, viewId: string) {
+    const view = await this.prisma.view.findFirst({ where: { id: viewId, userId } });
+    if (!view) throw new NotFoundException('View not found');
+    await this.prisma.$transaction([
+      this.prisma.bill.updateMany({ where: { viewId, userId }, data: { viewId: null } }),
+      this.prisma.share.deleteMany({ where: { viewId } }),
+      this.prisma.view.delete({ where: { id: viewId } }),
+    ]);
+    return { success: true, message: `${view.name} deleted` };
+  }
+
   async addBillsToView(userId: string, viewId: string, billIds: string[]) {
     const view = await this.prisma.view.findFirst({
       where: { id: viewId, userId },

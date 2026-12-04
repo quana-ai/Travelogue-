@@ -18,6 +18,7 @@ model User {
   views     View[]
   bills     Bill[]
   shares    Share[]  @relation("ReceivedShares")
+  travels   Travel[]
 }
 
 // 2. OTP Store (Salted hash, expires in 5 minutes)
@@ -56,6 +57,8 @@ model Bill {
   
   viewId         String?
   view           View?     @relation(fields: [viewId], references: [id], onDelete: SetNull)
+  travelId       String?
+  travel         Travel?   @relation(fields: [travelId], references: [id], onDelete: SetNull)
   category       String?
   subcategory    String?
   isPersonal     Boolean   @default(false)
@@ -103,4 +106,27 @@ model Share {
 
   expiresAt        DateTime? // null = 'Never', or 7, 30, 90 days
   createdAt        DateTime  @default(now())
+}
+
+// 7. Travel / trip. Bills scanned while a travel is active are linked to it automatically.
+model Travel {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  origin        String
+  destination   String
+  places        String    @default("[]") // JSON array of place names
+  type          String    @default("BUSINESS") // BUSINESS or PERSONAL travel
+  startAt       DateTime
+  endAt         DateTime
+  // Expense submission status: PENDING, SUBMITTED, UNDER_REVIEW, APPROVED, REJECTED
+  status        String    @default("PENDING")
+  statusHistory String    @default("[]") // JSON array of { status, at }
+  submittedAt   DateTime?
+  bills         Bill[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId, startAt])
 }

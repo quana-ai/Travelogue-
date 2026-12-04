@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, UseGuards, Req } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ViewsService } from './views.service';
 
@@ -15,6 +15,11 @@ export class ViewsController {
   @Post('views')
   async createView(@Req() req, @Body('name') name: string) {
     return this.viewsService.createView(req.user.id, name);
+  }
+
+  @Delete('views/:id')
+  async deleteView(@Req() req, @Param('id') viewId: string) {
+    return this.viewsService.deleteView(req.user.id, viewId);
   }
 
   @Post('views/:id/bills')

@@ -9,6 +9,8 @@ import { BillsModule } from './bills/bills.module';
 import { ViewsModule } from './views/views.module';
 import { SharesModule } from './shares/shares.module';
 import { NotificationModule } from './notifications/notification.module';
+import { TravelsModule } from './travels/travels.module';
+import { SupportModule } from './support/support.module';
 
 @Module({
   imports: [
@@ -22,6 +24,8 @@ import { NotificationModule } from './notifications/notification.module';
     BillsModule,
     ViewsModule,
     SharesModule,
+    TravelsModule,
+    SupportModule,
   ],
   controllers: [],
   providers: [],

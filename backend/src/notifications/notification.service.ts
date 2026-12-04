@@ -91,4 +91,25 @@ export class NotificationService {
       throw new ServiceUnavailableException('We could not send the code right now. Please try again shortly.');
     }
   }
+
+  /**
+   * Email the support team (bug reports). Returns false when no SMTP is configured
+   * in local development, where the report is only logged.
+   */
+  async sendSupportEmail(to: string[], subject: string, text: string, attachments: { filename: string; content: Buffer; contentType: string }[] = []): Promise<boolean> {
+    if (!this.transporter) {
+      if (this.devMode) {
+        this.logger.warn(`[SUPPORT] ${subject}\n${text}${attachments.length ? `\n(attachment: ${attachments[0].filename})` : ''}`);
+        return false;
+      }
+      throw new ServiceUnavailableException('Email delivery is not configured. Please try again later.');
+    }
+    try {
+      await this.transporter.sendMail({ from: this.from, to, subject, text, attachments });
+      return true;
+    } catch (error) {
+      this.logger.error(`Support email failed: ${error instanceof Error ? error.message : error}`);
+      throw new ServiceUnavailableException('We could not send your report right now. Please try again shortly.');
+    }
+  }
 }

@@ -1,3 +1,4 @@
+import { TravelsService } from '../travels/travels.service';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BadRequestException, UnprocessableEntityException } from '@nestjs/common';
@@ -6,6 +7,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { CryptoService } from '../crypto/crypto.service';
 import { OcrService } from '../ocr/ocr.service';
+
+
+const noTravel = { findActiveTravel: async () => null } as unknown as TravelsService;
 
 test('rejects invalid uploads before file storage or bill creation', async () => {
   let fileStored = false;
@@ -26,7 +30,7 @@ test('rejects invalid uploads before file storage or bill creation', async () =>
       error: 'No valid bill detected. Please upload a valid bill or receipt.',
     }),
   } as unknown as OcrService;
-  const service = new BillsService(prisma, storage, {} as CryptoService, ocr);
+  const service = new BillsService(prisma, storage, {} as CryptoService, ocr, noTravel);
   const file = {
     buffer: Buffer.from('not a bill'),
     mimetype: 'image/png',
@@ -61,7 +65,7 @@ test('rejects wrong file type with 400 INVALID_FILE_TYPE', async () => {
       error: 'Invalid file type. Only JPEG, PNG, WebP image and PDF files are supported.',
     }),
   } as unknown as OcrService;
-  const service = new BillsService(prisma, storage, {} as CryptoService, ocr);
+  const service = new BillsService(prisma, storage, {} as CryptoService, ocr, noTravel);
   const file = { buffer: Buffer.from('plain text file'), mimetype: 'text/plain' } as Express.Multer.File;
 
   await assert.rejects(
@@ -94,7 +98,7 @@ test('rejects low quality image (blank/blurry/dark) with 400 IMAGE_QUALITY_LOW',
       error: 'This bill is too blurry to read. Please upload a clearer image.',
     }),
   } as unknown as OcrService;
-  const service = new BillsService(prisma, storage, {} as CryptoService, ocr);
+  const service = new BillsService(prisma, storage, {} as CryptoService, ocr, noTravel);
   const file = { buffer: Buffer.from('blurry-data'), mimetype: 'image/jpeg' } as Express.Multer.File;
 
   await assert.rejects(
@@ -122,7 +126,7 @@ test('rejects low confidence OCR with 422 OCR_LOW_CONFIDENCE', async () => {
       error: 'This bill is too blurry to read. Please upload a clearer image.',
     }),
   } as unknown as OcrService;
-  const service = new BillsService({} as PrismaService, {} as StorageService, {} as CryptoService, ocr);
+  const service = new BillsService({} as PrismaService, {} as StorageService, {} as CryptoService, ocr, noTravel);
   const file = { buffer: Buffer.from('data'), mimetype: 'image/jpeg' } as Express.Multer.File;
 
   await assert.rejects(
@@ -149,7 +153,7 @@ test('rejects empty text detection with 422 NO_TEXT_DETECTED', async () => {
       error: 'No text detected in the uploaded image. Please ensure the bill is clear and legible.',
     }),
   } as unknown as OcrService;
-  const service = new BillsService({} as PrismaService, {} as StorageService, {} as CryptoService, ocr);
+  const service = new BillsService({} as PrismaService, {} as StorageService, {} as CryptoService, ocr, noTravel);
   const file = { buffer: Buffer.from('data'), mimetype: 'image/jpeg' } as Express.Multer.File;
 
   await assert.rejects(
@@ -198,7 +202,7 @@ test('persists valid bill and stores encrypted file when bill is verified', asyn
       payment: { value: 'UPI', confidence: 'found' as const },
     }),
   } as unknown as OcrService;
-  const service = new BillsService(prisma, storage, {} as CryptoService, ocr);
+  const service = new BillsService(prisma, storage, {} as CryptoService, ocr, noTravel);
   const file = { buffer: Buffer.from('valid-bill-data'), mimetype: 'image/png' } as Express.Multer.File;
 
   const result = await service.uploadBill('user-id', file, {});
