@@ -14,13 +14,11 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env}
       OTP_SECRET: ${OTP_SECRET:?Set OTP_SECRET in .env}
       # Private Supabase Storage bucket for encrypted bill files (server-side key only)
-      SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL in .env}
-      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?Set SUPABASE_SERVICE_ROLE_KEY in .env}
-      SUPABASE_BILLS_BUCKET: ${SUPABASE_BILLS_BUCKET:-bills}
-      AWS_REGION: ${AWS_REGION:-}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      # Bill files are stored only in AWS S3
+      AWS_REGION: ${AWS_REGION:?Set AWS_REGION in .env}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:?Set AWS_S3_BUCKET in .env}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in .env}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in .env}
       # SMTP for emailing sign-in codes (without it, login fails in production)
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
