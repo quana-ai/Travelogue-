@@ -7,6 +7,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { CryptoService } from '../crypto/crypto.service';
 import { OcrService } from '../ocr/ocr.service';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ConfirmBillDto } from './dto/confirm-bill.dto';
 
 
 const noTravel = { findActiveTravel: async () => null } as unknown as TravelsService;
@@ -173,11 +176,13 @@ test('rejects empty text detection with 422 NO_TEXT_DETECTED', async () => {
 test('persists valid bill and stores encrypted file when bill is verified', async () => {
   let fileSaved = false;
   let billSaved = false;
+  let storedMeta = '';
   const prisma = {
     view: { findFirst: async () => null },
     bill: {
-      create: async () => {
+      create: async ({ data }: any) => {
         billSaved = true;
+        storedMeta = data.extractionMeta;
         return { id: 'bill-123', status: 'READY_FOR_REVIEW' };
       },
     },
@@ -202,7 +207,8 @@ test('persists valid bill and stores encrypted file when bill is verified', asyn
       payment: { value: 'UPI', confidence: 'found' as const },
     }),
   } as unknown as OcrService;
-  const service = new BillsService(prisma, storage, {} as CryptoService, ocr, noTravel);
+  const crypto = new CryptoService({ get: () => 'unit_test_key_0123456789abcdef!!' } as any);
+  const service = new BillsService(prisma, storage, crypto, ocr, noTravel);
   const file = { buffer: Buffer.from('valid-bill-data'), mimetype: 'image/png' } as Express.Multer.File;
 
   const result = await service.uploadBill('user-id', file, {});
@@ -210,4 +216,33 @@ test('persists valid bill and stores encrypted file when bill is verified', asyn
   assert.equal(result.status, 'READY_FOR_REVIEW');
   assert.equal(fileSaved, true);
   assert.equal(billSaved, true);
+  // OCR results are stored encrypted, never as readable text.
+  assert.ok(!storedMeta.includes('ACME Cafe'));
+  assert.equal(JSON.parse(crypto.decryptField(storedMeta)).merchant.value, 'ACME Cafe');
+});
+
+test('limits uploads per user per minute', async () => {
+  const ocr = { processBillImage: async () => ({ isReceipt: false, errorCode: 'NOT_A_BILL', statusCode: 422, quality: 'readable' }) } as unknown as OcrService;
+  const service = new BillsService({} as PrismaService, {} as StorageService, {} as CryptoService, ocr, noTravel);
+  const file = { buffer: Buffer.from('x'), mimetype: 'image/png' } as Express.Multer.File;
+  for (let i = 0; i < 10; i++) await assert.rejects(service.uploadBill('rate-user', file, {}), UnprocessableEntityException);
+  await assert.rejects(service.uploadBill('rate-user', file, {}), (e: any) => e.getStatus() === 429);
+  await assert.rejects(service.uploadBill('other-user', file, {}), UnprocessableEntityException);
+});
+
+test('confirm DTO accepts clean values and rejects bad amounts, dates and currencies', async () => {
+  const check = async (o: any) => {
+    const dto = plainToInstance(ConfirmBillDto, { merchant: 'M', ...o });
+    return { errs: (await validate(dto)).map((e) => e.property), dto };
+  };
+  const ok = await check({ total: '₹1,305.20', date: '2026-10-04', currency: 'inr', tax: '' });
+  assert.deepEqual(ok.errs, []);
+  assert.equal(ok.dto.total, '1305.20');
+  assert.equal(ok.dto.currency, 'INR');
+  assert.deepEqual((await check({ total: '', date: '' })).errs, []);
+  assert.deepEqual((await check({ total: 'abc' })).errs, ['total']);
+  assert.deepEqual((await check({ total: '-5' })).errs, ['total']);
+  assert.deepEqual((await check({ total: '10', date: '2026-02-30' })).errs, ['date']);
+  assert.deepEqual((await check({ total: '10', date: '04/10/2026' })).errs, ['date']);
+  assert.deepEqual((await check({ total: '10', currency: 'RUPEES' })).errs, ['currency']);
 });

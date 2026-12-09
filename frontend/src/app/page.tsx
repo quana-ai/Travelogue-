@@ -2332,18 +2332,29 @@ export default function Home() {
               const byCat: Record<string, any[]> = {};
               real.forEach(b => { (byCat[b.cat || 'Uncategorised'] = byCat[b.cat || 'Uncategorised'] || []).push(b); });
               const months = Array.from({ length: 6 }, (_, i) => new Date(NOW.getFullYear(), NOW.getMonth() - 5 + i, 15));
-              const monthTotals = months.map(m => sum(real.filter(b => (b.date || '').startsWith(ym(m)))));
+              // Never add different currencies together: totals are shown per currency.
+              const curCount: Record<string, number> = {};
+              real.forEach(b => { const c = b.cur || 'INR'; curCount[c] = (curCount[c] || 0) + 1; });
+              const curs = Object.keys(curCount).sort((a, b) => curCount[b] - curCount[a]);
+              const totals = (list: any[]) => {
+                const by: Record<string, number> = {};
+                list.forEach(b => { const c = b.cur || 'INR'; by[c] = (by[c] || 0) + (parseFloat(b.total) || 0); });
+                const keys = curs.filter(c => c in by);
+                return keys.length ? keys.map(c => money(String(by[c]), c)).join(' · ') : money('0', curs[0] || 'INR');
+              };
+              const cur = curs[0] || 'INR';
+              const sumCur = (list: any[]) => sum(list.filter(b => (b.cur || 'INR') === cur));
+              const monthTotals = months.map(m => sumCur(real.filter(b => (b.date || '').startsWith(ym(m)))));
               const maxMonth = Math.max(1, ...monthTotals);
-              const cats2 = Object.entries(byCat).sort((a, b) => sum(b[1]) - sum(a[1]));
-              const cur = real[0]?.cur || 'INR';
+              const cats2 = Object.entries(byCat).sort((a, b) => sumCur(b[1]) - sumCur(a[1]) || b[1].length - a[1].length);
               return (
                 <div className="report">
                   <div className="kpis">
-                    <div className="kpi"><span className="sm mut">This month</span><b>{money(String(sum(thisMonth)), cur)}</b><span className="sm mut">{thisMonth.length} bill{thisMonth.length === 1 ? '' : 's'}</span></div>
-                    <div className="kpi"><span className="sm mut">All bills</span><b>{money(String(sum(real)), cur)}</b><span className="sm mut">{real.length} bill{real.length === 1 ? '' : 's'}</span></div>
-                    <div className="kpi"><span className="sm mut">Personal</span><b>{money(String(sum(real.filter(b => b.pers))), cur)}</b><span className="sm mut">Business {money(String(sum(real.filter(b => !b.pers))), cur)}</span></div>
+                    <div className="kpi"><span className="sm mut">This month</span><b>{totals(thisMonth)}</b><span className="sm mut">{thisMonth.length} bill{thisMonth.length === 1 ? '' : 's'}</span></div>
+                    <div className="kpi"><span className="sm mut">All bills</span><b>{totals(real)}</b><span className="sm mut">{real.length} bill{real.length === 1 ? '' : 's'}</span></div>
+                    <div className="kpi"><span className="sm mut">Personal</span><b>{totals(real.filter(b => b.pers))}</b><span className="sm mut">Business {totals(real.filter(b => !b.pers))}</span></div>
                   </div>
-                  <h3>Last 6 months</h3>
+                  <h3>Last 6 months{curs.length > 1 ? ` (${cur} bills)` : ''}</h3>
                   <div className="bars">
                     {months.map((m, i) => (
                       <div key={i} className="bar" title={money(String(monthTotals[i]), cur)}>
@@ -2356,10 +2367,10 @@ export default function Home() {
                   {cats2.length ? cats2.map(([c, list]) => (
                     <div key={c} className="crow">
                       <span className="g"><b>{c}</b><span className="sm mut">{list.length} bill{list.length === 1 ? '' : 's'}</span></span>
-                      <span className="amt">{money(String(sum(list)), cur)}</span>
+                      <span className="amt">{totals(list)}</span>
                     </div>
                   )) : <p className="mut">No bills yet.</p>}
-                  <p className="sm mut">Totals use the date printed on each bill. Bills in other currencies are added as-is.</p>
+                  <p className="sm mut">Totals use the date printed on each bill. Each currency is totalled separately.</p>
                 </div>
               );
             })()}
