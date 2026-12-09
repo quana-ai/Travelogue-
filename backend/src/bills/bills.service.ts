@@ -4,6 +4,10 @@ import {
   BadRequestException,
   UnprocessableEntityException,
   ServiceUnavailableException,
+  HttpException,
+  HttpStatus,
+  Logger,
+  OnModuleInit,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
@@ -14,7 +18,12 @@ import { ConfirmBillDto } from './dto/confirm-bill.dto';
 import { TravelsService } from '../travels/travels.service';
 
 @Injectable()
-export class BillsService {
+export class BillsService implements OnModuleInit {
+  private readonly logger = new Logger(BillsService.name);
+  /** Upload timestamps per user for the in-memory rate limit (OCR is CPU-heavy). */
+  private readonly uploadTimes = new Map<string, number[]>();
+  private readonly uploadLimitPerMinute = Math.max(1, Number(process.env.UPLOAD_LIMIT_PER_MIN) || 10);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
@@ -27,6 +36,7 @@ export class BillsService {
    * Validate bill content before storing the uploaded file or creating a record.
    */
   async uploadBill(userId: string, file: Express.Multer.File, dto: UploadBillDto) {
+    this.checkUploadRate(userId);
     if (!file || !file.buffer || file.buffer.length === 0) {
       throw new BadRequestException({
         statusCode: 400,
@@ -107,7 +117,7 @@ export class BillsService {
           mimeType: file.mimetype,
           // Amounts default to INR; the user can change the currency during review.
           currency: 'INR',
-          extractionMeta: JSON.stringify(ocrResult),
+          extractionMeta: this.cryptoService.encryptField(JSON.stringify(ocrResult)),
         },
       });
 
@@ -136,7 +146,7 @@ export class BillsService {
       throw new NotFoundException('Bill not found');
     }
 
-    const extraction = bill.extractionMeta ? JSON.parse(bill.extractionMeta) : null;
+    const extraction = this.readExtractionMeta(bill.extractionMeta);
 
     return {
       id: bill.id,
@@ -193,7 +203,8 @@ export class BillsService {
         encryptedTax,
         encryptedPayment,
         encryptedItems,
-        date: dto.date || new Date().toISOString().slice(0, 10),
+        // Keep the date empty when the bill shows none; the bill then stays NEEDS_REVIEW.
+        date: dto.date || null,
         currency: dto.currency || 'INR',
         viewId: dto.viewId || bill.viewId,
         category: dto.category || bill.category,
@@ -372,5 +383,58 @@ export class BillsService {
     await this.prisma.bill.delete({ where: { id: billId } });
     await this.storageService.removeFile(bill.filePath);
     return { success: true, message: 'Bill deleted permanently' };
+  }
+
+  /** OCR results hold merchant, totals and items, so they are stored encrypted like the bill fields. */
+  private readExtractionMeta(stored: string | null): any {
+    if (!stored) return null;
+    try {
+      const parsed = JSON.parse(stored);
+      if (parsed && typeof parsed === 'object' && 'ciphertext' in parsed && 'iv' in parsed && 'tag' in parsed) {
+        return JSON.parse(this.cryptoService.decryptField(stored));
+      }
+      return parsed; // legacy plaintext row (encrypted by onModuleInit on the server's next start)
+    } catch {
+      // Unreadable (e.g. encrypted with another key): show the review without OCR suggestions.
+      this.logger.warn('Stored OCR result could not be read; showing the bill without suggestions.');
+      return null;
+    }
+  }
+
+  /** One-off, idempotent: encrypt OCR results saved before they were encrypted. */
+  async onModuleInit() {
+    // Only the production server (which holds the real ENCRYPTION_KEY) may rewrite stored rows.
+    // A laptop pointed at the same database must never re-encrypt them with its own key.
+    if (process.env.NODE_ENV !== 'production') return;
+    try {
+      const legacy = await this.prisma.bill.findMany({
+        where: { extractionMeta: { not: null }, NOT: { extractionMeta: { contains: '"ciphertext"' } } },
+        select: { id: true, extractionMeta: true },
+      });
+      for (const row of legacy) {
+        await this.prisma.bill.update({
+          where: { id: row.id },
+          data: { extractionMeta: this.cryptoService.encryptField(row.extractionMeta!) },
+        });
+      }
+      if (legacy.length) this.logger.log(`Encrypted stored OCR results for ${legacy.length} bill(s).`);
+    } catch (error) {
+      this.logger.error(`Could not encrypt stored OCR results: ${error instanceof Error ? error.message : error}`);
+    }
+  }
+
+  private checkUploadRate(userId: string) {
+    const now = Date.now();
+    const recent = (this.uploadTimes.get(userId) || []).filter((t) => now - t < 60_000);
+    if (recent.length >= this.uploadLimitPerMinute) {
+      throw new HttpException({
+        statusCode: 429,
+        error: 'TOO_MANY_UPLOADS',
+        code: 'TOO_MANY_UPLOADS',
+        message: 'Too many uploads in a short time. Please wait a minute and try again.',
+      }, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    recent.push(now);
+    this.uploadTimes.set(userId, recent);
   }
 }
