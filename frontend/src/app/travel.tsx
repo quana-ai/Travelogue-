@@ -41,9 +41,10 @@ export const STATUS_STEPS: { id: TravelStatus; label: string }[] = [
 
 export const statusLabel = (s: string) => STATUS_STEPS.find(x => x.id === s)?.label || s;
 
-export const SUPPORT_CONTACTS = [
-  { name: 'Subhashnee Thakur', initials: 'ST', email: 'Subhashnee.Thakur@quana.ai' },
-  { name: 'Prasoon Mishra', initials: 'PM', email: 'prasoon.mishra@quana.ai' },
+/** Support team. Put each member's photo in frontend/public/team/ and set `photo` (e.g. '/team/st.jpg'). */
+export const SUPPORT_CONTACTS: { name: string; role: string; initials: string; photo?: string }[] = [
+  { name: 'Subhashnee Thakur', role: 'Support', initials: 'ST', photo: '/team/subhashnee.png' },
+  { name: 'Prasoon Mishra', role: 'Support', initials: 'PM' },
 ];
 
 /* ---------- helpers ---------- */
@@ -56,6 +57,10 @@ const dDate = (iso: string) =>
 const dDateTime = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+const dShort = (d: string) => {
+  const x = new Date(d);
+  return isNaN(x.getTime()) ? '—' : x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+};
 const dRange = (a: string, b: string) => {
   const s = new Date(a);
   const e = new Date(b);
@@ -208,8 +213,8 @@ export function TravelHomeCard({ active, onCreate, onOpen }: { active: Travel | 
   return (
     <div className="tv-plan">
       <span className="tv-plan-ic" aria-hidden="true"><TravellerIcon size={26} /></span>
-      <b className="tv-plan-t">Plan your travel</b>
-      <button type="button" className="tv-create" onClick={onCreate}><span aria-hidden="true">+</span> Create travel</button>
+      <b className="tv-plan-t">Plan your trip</b>
+      <button type="button" className="tv-cta" onClick={onCreate}>Keep Your Travel Sorted</button>
     </div>
   );
 }
@@ -233,7 +238,7 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Delete', onConfi
           <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="button" className="btn tv-danger" disabled={busy}
             onClick={async () => { setBusy(true); try { await onConfirm(); } finally { setBusy(false); } }}>
-            {busy ? 'Deleting…' : confirmLabel}
+            {busy ? 'Please wait…' : confirmLabel}
           </button>
         </div>
       </div>
@@ -348,34 +353,79 @@ export function TravelForm({ onClose, onCreated }: { onClose: () => void; onCrea
   );
 }
 
-/* ---------- travels list ---------- */
-export function TravelsList({ travels, onOpen, onCreate, onChanged }: { travels: Travel[]; onOpen: (id: string) => void; onCreate: () => void; onChanged: () => void }) {
+/* ---------- all trips page ---------- */
+export const PERSONAL_NOTE = 'Your personal expenses will not be visible to Finance.';
+
+export function InfoTip({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="tv-tip">
+      <button type="button" className="tv-tip-btn" aria-label="More information" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <Icon name="info" size={18} />
+      </button>
+      {open && <span className="tv-tip-pop" role="note">{text}</span>}
+    </span>
+  );
+}
+
+export type TripBill = { id: string; m: string; date: string; added: string; total: string | number; cur: string; travelId: string; pers: boolean };
+
+export function TravelsList({ travels, bills = [], onOpen, onOpenBill, onCreate, onChanged }: { travels: Travel[]; bills?: TripBill[]; onOpen: (id: string) => void; onOpenBill?: (id: string) => void; onCreate: () => void; onChanged: () => void }) {
   const [toDelete, setToDelete] = useState<Travel | null>(null);
   const [err, setErr] = useState('');
+  const years = useMemo(() => [...new Set(travels.map(t => new Date(t.startAt).getFullYear()))].sort((a, b) => b - a), [travels]);
+  const [year, setYear] = useState<number | 'all'>('all');
+  const shown = year === 'all' ? travels : travels.filter(t => new Date(t.startAt).getFullYear() === year);
   return (
     <>
-      <div className="dash-head">
-        <h2>Travels</h2>
+      <div className="dash-head tv-trips-head">
+        <h2>All Trips <InfoTip text={PERSONAL_NOTE} /></h2>
+        {years.length > 0 && (
+          <select aria-label="Year" className="tv-year-sel" value={String(year)} onChange={e => setYear(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
+            <option value="all">All years</option>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        )}
       </div>
       {err && <div className="msg err">{err}</div>}
-      {!travels.length ? (
-        <div className="card empty"><p className="mut sm">No travels yet. Create one and your scanned bills will be grouped automatically.</p></div>
+      {!shown.length ? (
+        <div className="card empty"><p className="mut sm">{travels.length ? 'No trips in this year.' : 'No trips yet. Create one and your scanned bills will be grouped automatically.'}</p></div>
       ) : (
         <div className="tv-list">
-          {travels.map(t => (
-            <div key={t.id} className={`tv-card${t.isActive ? ' live' : ''}`}>
+          {shown.map(t => (
+            <div key={t.id} className={`tv-card tv-trip${t.isActive ? ' live' : ''}`}>
               <button type="button" className="tv-card-main" onClick={() => onOpen(t.id)}>
                 <span className="g">
+                  <span className="sm mut">{dRange(t.startAt, t.endAt)}</span>
                   <b>{t.name}</b>
-                  <span className="sm mut">{t.origin} → {t.destination} · {dRange(t.startAt, t.endAt)}</span>
-                  <span className="sm mut">{t.type === 'PERSONAL' ? 'Personal travel' : 'Business travel'}</span>
+                  <b className="tv-trip-total">{inr(t.total)}</b>
+                  <span className="sm tv-split">
+                    <span>Personal <b>{inr(t.personalTotal)}</b></span>
+                    {t.type !== 'PERSONAL' && <span>Business <b>{inr(t.businessTotal)}</b></span>}
+                  </span>
                 </span>
                 <span className="r">
-                  <span className="amt">{inr(t.total)}</span>
-                  {t.isActive ? <span className="tv-pill live">Active</span> : <StatusPill status={t.status} />}
+                  {t.isActive ? <span className="tv-pill live">Active</span> : t.type === 'PERSONAL' ? <span className="tv-pill">Personal</span> : <StatusPill status={t.status} />}
                 </span>
               </button>
-              <button type="button" className="tv-card-del" onClick={() => setToDelete(t)} aria-label={`Delete travel ${t.name}`} title="Delete travel">
+              {(() => {
+                const list = bills.filter(b => b.travelId === t.id);
+                return (
+                  <ul className="tv-trip-bills" aria-label={`Bills in ${t.name}`}>
+                    {!list.length && <li className="sm mut">No bills in this trip yet.</li>}
+                    {list.map(b => (
+                      <li key={b.id}>
+                        <button type="button" onClick={() => onOpenBill?.(b.id)}>
+                          <span className="sm mut">{dShort(b.date || String(b.added).slice(0, 10))}</span>
+                          <b className="tv-tb-m">{b.m}</b>
+                          <b>{b.cur} {Number(String(b.total).replace(/,/g, '') || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                );
+              })()}
+              <button type="button" className="tv-card-del" onClick={() => setToDelete(t)} aria-label={`Delete trip ${t.name}`} title="Delete trip">
                 <Icon name="trash" size={18} />
               </button>
             </div>
@@ -383,12 +433,12 @@ export function TravelsList({ travels, onOpen, onCreate, onChanged }: { travels:
         </div>
       )}
       <div className="tv-create-row">
-        <button type="button" className="tv-create" onClick={onCreate}><span aria-hidden="true">+</span> Create travel</button>
+        <button type="button" className="tv-create" onClick={onCreate}><span aria-hidden="true">+</span> Create trip</button>
       </div>
       {toDelete && (
         <ConfirmDialog
-          title="Delete this travel?"
-          message={`Are you sure you want to delete "${toDelete.name}"? Its bills are kept but will no longer belong to a travel.`}
+          title="Are you sure you want to delete this?"
+          message={`"${toDelete.name}" will be removed. Its bills are kept but will no longer belong to a trip.`}
           onCancel={() => setToDelete(null)}
           onConfirm={async () => {
             try {
@@ -422,6 +472,7 @@ export function TravelDashboard({ travelId, onChanged, onOpenBill, onScan, onDel
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [askDelete, setAskDelete] = useState(false);
+  const [askEnd, setAskEnd] = useState(false);
 
   const load = async () => {
     try {
@@ -437,8 +488,10 @@ export function TravelDashboard({ travelId, onChanged, onOpenBill, onScan, onDel
   if (err) return <div className="msg err">{err}</div>;
   if (!data) return <div className="spin" />;
 
-  const bills = data.bills.filter(b => (tab === 'personal' ? b.isPersonal : !b.isPersonal));
-  const canSubmit = data.status === 'PENDING' || data.status === 'REJECTED';
+  const personalTrip = data.type === 'PERSONAL';
+  // A personal trip has only personal bills: none of them ever reach Finance.
+  const bills = personalTrip ? data.bills : data.bills.filter(b => (tab === 'personal' ? b.isPersonal : !b.isPersonal));
+  const canSubmit = !personalTrip && (data.status === 'PENDING' || data.status === 'REJECTED');
   const businessCount = data.bills.filter(b => !b.isPersonal && b.status !== 'INVALID_DOCUMENT').length;
 
   const submit = async () => {
@@ -458,7 +511,6 @@ export function TravelDashboard({ travelId, onChanged, onOpenBill, onScan, onDel
   };
 
   const endNow = async () => {
-    if (!window.confirm('End this travel now? New scans will no longer be added to it.')) return;
     try {
       await api.endTravel(travelId);
       await load();
@@ -479,26 +531,27 @@ export function TravelDashboard({ travelId, onChanged, onOpenBill, onScan, onDel
           )}
         </div>
         <div className="tv-head-r">
-          {data.isActive ? <span className="tv-pill live">● Active</span> : <StatusPill status={data.status} />}
-          {data.isActive && <button type="button" className="btn lnk" onClick={endNow}>End travel</button>}
-          <button type="button" className="tv-del-text" onClick={() => setAskDelete(true)}><Icon name="trash" size={16} /> Delete travel</button>
+          {data.isActive ? <span className="tv-pill live">● Active</span> : personalTrip ? <span className="tv-pill">Personal</span> : <StatusPill status={data.status} />}
+          {data.isActive && <button type="button" className="btn lnk" onClick={() => setAskEnd(true)}>End trip</button>}
+          <button type="button" className="tv-del-text" onClick={() => setAskDelete(true)}><Icon name="trash" size={16} /> Delete trip</button>
         </div>
       </div>
 
       <div className="tv-sum">
-        <div className="tv-stat personal"><span>Personal expenses</span><b>{inr(data.personalTotal)}</b></div>
-        <div className="tv-stat business"><span>Business expenses</span><b>{inr(data.businessTotal)}</b></div>
+        <div className="tv-stat personal"><span>Personal expenses <InfoTip text={PERSONAL_NOTE} /></span><b>{inr(data.personalTotal)}</b></div>
+        {!personalTrip && <div className="tv-stat business"><span>Finance expenses (business)</span><b>{inr(data.businessTotal)}</b></div>}
         <div className="tv-stat total"><span>Total travel expenses</span><b>{inr(data.total)}</b></div>
       </div>
 
       <div className="tv-grid">
         <div>
-          <div className="seg tv-seg" role="group" aria-label="Expense view">
+          {!personalTrip && <div className="seg tv-seg" role="group" aria-label="Expense view">
             <button type="button" className={tab === 'business' ? 'on' : ''} onClick={() => setTab('business')}>Business view ({data.bills.filter(b => !b.isPersonal).length})</button>
             <button type="button" className={tab === 'personal' ? 'on' : ''} onClick={() => setTab('personal')}>Personal view ({data.bills.filter(b => b.isPersonal).length})</button>
-          </div>
+          </div>}
+          {personalTrip && <p className="sm mut">{PERSONAL_NOTE}</p>}
           {!bills.length ? (
-            <div className="card empty"><p className="mut sm">No {tab} bills in this travel yet.{data.isActive ? ' Scan a bill and it lands here.' : ''}</p></div>
+            <div className="card empty"><p className="mut sm">No {personalTrip ? 'personal' : tab} bills in this trip yet.{data.isActive ? ' Scan a bill and it lands here.' : ''}</p></div>
           ) : (
             <div className="tv-list">
               {bills.map(b => (
@@ -509,7 +562,7 @@ export function TravelDashboard({ travelId, onChanged, onOpenBill, onScan, onDel
               ))}
             </div>
           )}
-          {tab === 'business' && (
+          {!personalTrip && tab === 'business' && (
             <div className="tv-submit">
               {canSubmit ? (
                 <button type="button" className="btn p" onClick={() => setConfirm(true)} disabled={!businessCount}>
@@ -523,16 +576,28 @@ export function TravelDashboard({ travelId, onChanged, onOpenBill, onScan, onDel
           )}
           {note && <div className="msg info">{note}</div>}
         </div>
-        <aside className="card tv-track-card">
-          <h3>Expense status</h3>
-          <StatusTracker travel={data} />
-        </aside>
+        {!personalTrip && (
+          <aside className="card tv-track-card">
+            <h3>Expense status</h3>
+            <StatusTracker travel={data} />
+          </aside>
+        )}
       </div>
+
+      {askEnd && (
+        <ConfirmDialog
+          title="Are you sure you want to end this trip?"
+          message="New scans will no longer be added to it."
+          confirmLabel="End trip"
+          onCancel={() => setAskEnd(false)}
+          onConfirm={async () => { setAskEnd(false); await endNow(); }}
+        />
+      )}
 
       {askDelete && (
         <ConfirmDialog
-          title="Delete this travel?"
-          message={`Are you sure you want to delete "${data.name}"? Its bills are kept but will no longer belong to a travel.`}
+          title="Are you sure you want to delete this?"
+          message={`"${data.name}" will be removed. Its bills are kept but will no longer belong to a trip.`}
           onCancel={() => setAskDelete(false)}
           onConfirm={async () => {
             try {
@@ -724,42 +789,44 @@ export function StatusNotice({ travels }: { travels: Travel[] }) {
 
 /* ---------- hamburger menu panels ---------- */
 export const MENU_TITLES: Record<MenuPanel, string> = {
-  team: 'Support team',
+  team: 'Support',
   how: 'How it works',
-  protect: 'How we protect your data',
+  protect: 'How We Protect Your Data',
   bug: 'Report a bug',
 };
 
 export const SUPPORT_ITEMS: { id: MenuPanel; icon: string; label: string }[] = [
-  { id: 'team', icon: 'users', label: 'Support team' },
-  { id: 'how', icon: 'route', label: 'How it works' },
-  { id: 'protect', icon: 'shield', label: 'How we protect your data' },
-  { id: 'bug', icon: 'bug', label: 'Report a bug' },
+  { id: 'team', icon: 'users', label: 'Support' },
+  { id: 'protect', icon: 'shield', label: 'How We Protect Your Data' },
 ];
 
-export function MenuPanelBody({ panel }: { panel: MenuPanel }) {
+export function MenuPanelBody({ panel, onReportBug, onStart }: { panel: MenuPanel; onReportBug?: () => void; onStart?: () => void }) {
   if (panel === 'team') {
     return (
       <div className="tv-menu-body">
-        <p className="sm mut">Need help? Reach out to us directly.</p>
-        {SUPPORT_CONTACTS.map(c => (
-          <div key={c.email} className="tv-contact">
-            <i className="av">{c.initials}</i>
-            <span className="g"><b>{c.name}</b><a href={`mailto:${c.email}`} className="sm">{c.email}</a></span>
-            <a className="btn" href={`mailto:${c.email}?subject=${encodeURIComponent('Travelogue support')}`}>Email</a>
-          </div>
-        ))}
+        <p className="sm mut">Need help? Our support team is here for you.</p>
+        <div className="tv-team">
+          {SUPPORT_CONTACTS.map(c => (
+            <div key={c.name} className="tv-member">
+              {c.photo ? <img className="tv-photo" src={c.photo} alt="" /> : <i className="tv-photo" aria-hidden="true">{c.initials}</i>}
+              <b>{c.name}</b>
+              <span className="sm mut">{c.role}</span>
+            </div>
+          ))}
+        </div>
+        {onReportBug && (
+          <button type="button" className="btn p tv-wide" onClick={onReportBug}><Icon name="bug" size={18} /> Report a Bug</button>
+        )}
       </div>
     );
   }
   if (panel === 'how') {
     const steps: [string, string, string][] = [
-      ['traveller', 'Add your trip', 'Say where and when you are going.'],
-      ['camera', 'Snap your bill', 'Take a photo of any bill or receipt.'],
-      ['scan', 'We read it', 'Shop, date and amount fill in by themselves.'],
-      ['check', 'Check it', 'Make sure it looks right, then save.'],
-      ['folder', 'Stays sorted', 'Bills sit under the right trip, work or personal.'],
-      ['send', 'Send to finance', 'Send your work bills in one tap.'],
+      ['traveller', 'Create a Trip', 'Say where and when you are going.'],
+      ['camera', 'Upload Your Bills', 'Take a photo or upload from your gallery.'],
+      ['check', 'Review & Submit', 'Check the details, then submit business bills.'],
+      ['badge', 'Finance Settled', 'Finance reviews and settles your claim.'],
+      ['folder', 'Keep Your Travel Sorted', 'Every bill stays under the right trip.'],
     ];
     return (
       <div className="tv-menu-body">
@@ -773,24 +840,43 @@ export function MenuPanelBody({ panel }: { panel: MenuPanel }) {
             </li>
           ))}
         </ol>
+        {onStart && <button type="button" className="tv-cta" onClick={onStart}>Keep Your Travel Sorted</button>}
       </div>
     );
   }
-  if (panel === 'protect') {
-    const lines = [
-      'Your bills are locked with AES-256-GCM, the most secure encryption standard.',
-    ];
-    return (
-      <div className="tv-menu-body">
-        <ul className="tv-info-list">
-          {lines.map(t => (
-            <li key={t}><span className="tv-info-ic"><Icon name="info" size={22} /></span><span>{t}</span></li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
+  if (panel === 'protect') return <ProtectPanel />;
   return <ReportForm kind="bug" />;
+}
+
+/* Only measures that exist in the code: AES-256-GCM field and file encryption (crypto.service.ts),
+   S3 server-side encryption (storage.service.ts), owner/share access checks, one-time-code login. */
+const PROTECT: Record<'data' | 'docs', string[]> = {
+  data: [
+    'Your bill details are encrypted with AES-256.',
+    'Only you, and anyone you share a bill with, can see it.',
+  ],
+  docs: [
+    'Every bill photo or PDF is encrypted with AES-256 before it is stored.',
+    'It opens only inside Travelogue, for you and anyone you share it with.',
+  ],
+};
+
+function ProtectPanel() {
+  const [tab, setTab] = useState<'data' | 'docs'>('data');
+  return (
+    <div className="tv-menu-body">
+      <p className="tv-protect-lead"><b>We cannot read your data.</b></p>
+      <div className="seg" role="tablist" aria-label="What we protect">
+        <button type="button" role="tab" aria-selected={tab === 'data'} className={tab === 'data' ? 'on' : ''} onClick={() => setTab('data')}>Data</button>
+        <button type="button" role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'on' : ''} onClick={() => setTab('docs')}>Documents</button>
+      </div>
+      <ul className="tv-info-list" role="tabpanel">
+        {PROTECT[tab].map(t => (
+          <li key={t}><span className="tv-info-ic"><Icon name="shield" size={20} /></span><span>{t}</span></li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 const BUG_TYPES = [

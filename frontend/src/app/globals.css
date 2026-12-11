@@ -3629,3 +3629,180 @@ dd {
 .tv-own-btn:hover, .tv-own-btn.on { border-color: var(--acc); border-style: solid; }
 .tv-own-ic { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accb); color: var(--ink); }
 .tv-own-btn + #rp-msg { margin-top: 8px; }
+
+/* ===== Dec UI update: login on small screens ===== */
+@media (max-width: 600px) {
+  #s-auth { margin-top: 1vh; }
+  #s-auth .card { padding-bottom: 16px; }
+  #s-auth .authlogo { margin-bottom: 4px; }
+  #s-auth h1 { margin: 4px 0; }
+  #s-auth .acts { position: sticky; bottom: 0; background: var(--card, #fff); padding-top: 8px; }
+}
+
+/* ===================== Dec UI update (design screenshots) ===================== */
+/* Dark top bar: back arrow, red pin, page title, hamburger */
+.tv-topbar { background: #2f3337; border-bottom: 0; color: #f5f5f5; }
+.tv-topbar .tv-tb-name { color: #f5f5f5; font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
+.tv-tb-back, .tv-tb-pin { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: #f5f5f5; cursor: pointer; }
+.tv-tb-back:hover, .tv-tb-pin:hover { background: rgba(255, 255, 255, .1); }
+.tv-topbar .tv-burger { background: transparent; border-color: rgba(255, 255, 255, .25); color: #f5f5f5; }
+.tv-topbar .tv-burger:hover { background: rgba(255, 255, 255, .1); }
+@media (max-width: 600px) { .tv-topbar { padding: 0 12px; height: 56px; } }
+
+/* Hamburger menu: every option one tap away */
+.tv-menu-flat { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
+.tv-menu-flat button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.tv-menu-flat button:hover, .tv-menu-flat button.on { background: var(--beige); }
+.tv-mi-ic { width: 20px; text-align: center; }
+.tv-menu-sep { margin: 10px 12px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mut); }
+
+/* Footer with the Scan Bill button (replaces the bottom tabs) */
+.tv-foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: center; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: #2f3337; }
+.tv-foot .tv-fab-lg.tv-fab-inline { margin: 0 auto; height: 54px; font-size: 17px; }
+.app:not(.auth) main { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+#s-ext { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+.bnav { display: none !important; }
+
+/* Home: active trip card + All trips link */
+.tv-alltrips-row { display: flex; justify-content: flex-end; margin: 2px 0 10px; }
+.tv-alltrips { border: 0; background: none; color: #2e4a7d; font: inherit; font-weight: 600; cursor: pointer; padding: 6px 2px; }
+[data-theme="dark"] .tv-alltrips { color: #9db8e8; }
+
+/* Main call to action */
+.tv-cta { display: block; width: 100%; min-height: 52px; margin: 12px 0 4px; padding: 12px 20px; border: 0; border-radius: 14px; background: #2e4a7d; color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px rgba(46, 74, 125, .3); }
+.tv-cta:hover { filter: brightness(1.08); }
+.tv-plan { flex-wrap: wrap; }
+.tv-plan .tv-cta { flex: 1 1 100%; }
+
+/* Recent Bills */
+.tv-rb-head { align-items: center; border-bottom: 1px dashed var(--line); padding-bottom: 6px; margin-top: 8px; }
+.tv-rb-head h2 { color: #e2552d; font-size: 18px; text-decoration: underline; text-underline-offset: 4px; }
+.tv-rb-tools { display: flex; align-items: center; gap: 4px; }
+.tv-rb-tools > button, .tv-rb-tools .qn-wrap > button { width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--mut); cursor: pointer; }
+.tv-rb-tools button.on { color: #e2552d; background: var(--beige); }
+.tv-rb-tools .qn-wrap { position: relative; }
+.tv-rb-tools .qmenu { right: 0; left: auto; }
+.tv-brow { display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: "main amt star" "acts trip trip"; align-items: center; column-gap: 10px; padding: 10px 2px 8px; border-bottom: 1px dashed var(--line); }
+.tv-brow-main { grid-area: main; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; border: 0; background: none; padding: 0; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.tv-brow-m { font-size: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-brow-amt { grid-area: amt; font-weight: 600; white-space: nowrap; }
+.tv-brow-star { grid-area: star; width: 32px; height: 32px; border: 0; background: none; color: #c9c9c9; font-size: 20px; cursor: pointer; }
+.tv-brow-star.on { color: #f5b301; }
+.tv-brow-acts { grid-area: acts; display: flex; gap: 4px; }
+.tv-brow-acts button { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--mut); cursor: pointer; }
+.tv-brow-acts button:hover { background: var(--beige); color: var(--ink); }
+.tv-brow-acts button.del { color: #dc6b6b; }
+.tv-brow-trip { grid-area: trip; justify-self: end; font-size: 11px; color: #e53935; }
+
+/* All trips page */
+.tv-trips-head h2 { display: flex; align-items: center; gap: 6px; }
+.tv-year-sel { width: auto; min-width: 110px; }
+.tv-trip { border: 1.5px dashed var(--line); }
+.tv-trip-total { font-size: 16px; }
+.tv-split { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--mut); }
+.tv-split b { color: var(--ink); }
+.tv-home-btn { height: 38px; padding: 0 22px; border: 0; border-radius: 999px; background: #5aa9f0; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.tv-create-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+
+/* Info icon + note */
+.tv-tip { position: relative; display: inline-flex; vertical-align: middle; }
+.tv-tip-btn { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--mut); cursor: pointer; }
+.tv-tip-btn:hover { color: var(--ink); background: var(--beige); }
+.tv-tip-pop { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); z-index: 20; width: max-content; max-width: 240px; padding: 8px 12px; border-radius: 10px; background: #2f3337; color: #fff; font-size: 13px; font-weight: 500; line-height: 1.4; box-shadow: 0 8px 22px rgba(0, 0, 0, .25); }
+
+/* Support team */
+.tv-team { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin: 10px 0 14px; }
+.tv-member { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; border: 1px solid var(--line); border-radius: 14px; text-align: center; }
+.tv-photo { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: #2e4a7d; color: #fff; font-style: normal; font-size: 22px; font-weight: 700; }
+.tv-wide { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.tv-protect-lead { margin: 0 0 10px; }
+
+/* Review screen: plain labels */
+.rv-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; font-style: normal; }
+.rv-tag.ok { background: var(--p-green); color: var(--ok); }
+.rv-tag.warn { background: #fff4d6; color: #8a5a00; }
+.rv-tag.err { background: var(--errb); color: var(--err); }
+.rv-tag.acc { background: var(--p-blue); color: var(--ink); }
+.rv-todo { margin: 10px 0 12px; padding: 10px 14px; border-radius: 12px; background: #fff4d6; color: #5c3d00; font-size: 14px; }
+.rv-todo p { margin: 2px 0; }
+.rv-todo.ok { background: var(--p-green); color: var(--ok); }
+[data-theme="dark"] .rv-todo:not(.ok) { background: #3a2f12; color: #ffd98a; }
+.tv-tip-pop { left: -6px; transform: none; max-width: min(260px, calc(100vw - 48px)); white-space: normal; }
+.tile .tl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.rv-tag { margin-left: 0; white-space: nowrap; }
+/* Keep original branding in the header */
+.tv-tb-home { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; color: inherit; padding: 0; cursor: pointer; font: inherit; }
+
+/* ===== Theme: charcoal grey, off-white, soft grey, muted green ===== */
+:root, [data-theme="light"] {
+  --bg: #f6f5f1; --card: #fdfcf9; --ink: #2b2f31; --mut: #6b6f70; --line: #e0dfda;
+  --acc: #5f8a6b; --onacc: #ffffff; --accb: #e4ece5;
+  --ok: #4f7a5b; --okb: #e4ece5;
+  --side: #f0efea; --sidei: #2b2f31; --beige: #ecebe6; --beige2: #dcdbd5;
+  --p-blue: #ecebe6; --p-green: #e4ece5; --p-lilac: #ecebe6; --p-peach: #f1ede6;
+  --sh: 0 1px 2px rgba(43, 47, 49, .05), 0 6px 18px rgba(43, 47, 49, .06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1f2224; --card: #2a2e30; --ink: #eeede8; --mut: #a9aca9; --line: #3a3f41;
+    --acc: #8fb59a; --onacc: #1f2224; --accb: #33433a;
+    --side: #1b1e20; --sidei: #eeede8; --beige: #2f3436; --beige2: #3f4547;
+    --p-blue: #2f3436; --p-green: #2f3c33; --p-lilac: #2f3436; --p-peach: #33302c;
+  }
+}
+[data-theme="dark"] {
+  --bg: #1f2224; --card: #2a2e30; --ink: #eeede8; --mut: #a9aca9; --line: #3a3f41;
+  --acc: #8fb59a; --onacc: #1f2224; --accb: #33433a;
+  --side: #1b1e20; --sidei: #eeede8; --beige: #2f3436; --beige2: #3f4547;
+  --p-blue: #2f3436; --p-green: #2f3c33; --p-lilac: #2f3436; --p-peach: #33302c;
+}
+/* Top and bottom bars: charcoal */
+.tv-topbar, [data-theme="dark"] .tv-topbar { background: #2f3437 !important; border-bottom: 0 !important; color: #f6f5f1; }
+.tv-topbar .tv-tb-name, .tv-topbar .tv-tb-sub { color: #f6f5f1; }
+.tv-tb-logo, [data-theme="dark"] .tv-tb-logo { background: #5f8a6b; }
+.tv-tb-logo .mark .mk-b, [data-theme="dark"] .tv-tb-logo .mark .mk-b { fill: #5f8a6b; }
+.tv-foot { background: #2f3437; }
+/* Muted green for main actions and highlights */
+.tv-foot .tv-fab-lg, .tv-cta, .tv-home-btn, .btn.p { background: #5f8a6b !important; color: #fff !important; border-color: #5f8a6b !important; }
+.tv-cta { box-shadow: 0 6px 18px rgba(95, 138, 107, .25); }
+.tv-rb-head h2, .tv-rb-tools button.on { color: #4f7a5b; }
+[data-theme="dark"] .tv-rb-head h2, [data-theme="dark"] .tv-rb-tools button.on { color: #8fb59a; }
+.tv-alltrips { color: #4f7a5b; }
+[data-theme="dark"] .tv-alltrips { color: #8fb59a; }
+.tv-brow-trip { color: var(--mut); }
+.tv-photo { background: #5f6a6d; }
+.side .nav.on, [data-theme="dark"] .side .nav.on { background: #5f8a6b; color: #fff; }
+.side .nav:hover, [data-theme="dark"] .side .nav:hover { background: var(--accb); color: var(--ink); }
+.qn.on, [data-theme="dark"] .qn.on { background: #5f8a6b; color: #fff; }
+.tv-tb-r { display: flex; align-items: center; gap: 8px; }
+/* All Trips: bills listed under each trip */
+.tv-trip { flex-wrap: wrap; }
+.tv-trip-bills { order: 3; flex: 1 0 100%; list-style: none; margin: 0; padding: 4px 14px 12px; border-top: 1px dashed var(--line); }
+.tv-trip-bills li { border-bottom: 1px solid var(--line); }
+.tv-trip-bills li:last-child { border-bottom: 0; }
+.tv-trip-bills li.mut { padding: 10px 0; }
+.tv-trip-bills button { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.tv-trip-bills .tv-tb-m { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.tv-foot { gap: 10px; align-items: center; }
+.tv-foot-home { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 64px; height: 54px; border: 1px solid rgba(255, 255, 255, .25); border-radius: 14px; background: transparent; color: #f6f5f1; font: inherit; font-size: 12px; cursor: pointer; }
+.tv-foot-home:hover { background: rgba(255, 255, 255, .08); }
+.tv-foot .tv-fab-lg.tv-fab-inline { flex: 1; max-width: 560px; }
+[data-theme="dark"] .tv-active { background: var(--card); border-color: #4a6b53; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tv-active { background: var(--card); border-color: #4a6b53; } }
+
+/* ===== Compact layout ===== */
+main { padding-top: 12px; }
+@media (max-width: 820px) { main { padding: 10px 14px 96px; } }
+.card { padding: 16px; }
+@media (max-width: 600px) { .card, .tt { padding: 12px 14px; } }
+.tv-active { margin: 0 0 2px; padding: 12px 14px; gap: 2px; }
+.tv-alltrips { padding: 2px; }
+.tv-rb-head { margin-top: 2px; padding-bottom: 4px; }
+.dash-head { margin: 4px 0 8px; }
+.tv-brow { padding: 8px 2px 6px; }
+.tv-list { gap: 8px; }
+.tv-trip-bills button { padding: 8px 0; }
+.tv-menu-body { gap: 10px; }
+.tv-info-list { gap: 8px; }
+.tv-info-list li { padding: 10px 12px; }
+img.tv-photo { object-position: center 30%; }

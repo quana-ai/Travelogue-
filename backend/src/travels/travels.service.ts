@@ -32,7 +32,7 @@ export class TravelsService {
   /** The travel running right now (start <= now <= end); the most recently started wins. */
   async findActiveTravel(userId: string, now = new Date()) {
     return this.prisma.travel.findFirst({
-      where: { userId, startAt: { lte: now }, endAt: { gte: now } },
+      where: { userId, deletedAt: null, startAt: { lte: now }, endAt: { gte: now } },
       orderBy: { startAt: 'desc' },
     });
   }
@@ -65,7 +65,7 @@ export class TravelsService {
 
   async list(userId: string) {
     const travels = await this.prisma.travel.findMany({
-      where: { userId },
+      where: { userId, deletedAt: null },
       include: { bills: { where: { deletedAt: null } } },
       orderBy: { startAt: 'desc' },
     });
@@ -81,7 +81,7 @@ export class TravelsService {
 
   async get(userId: string, travelId: string) {
     const travel = await this.prisma.travel.findFirst({
-      where: { id: travelId, userId },
+      where: { id: travelId, userId, deletedAt: null },
       include: { bills: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } } },
     });
     if (!travel) throw new NotFoundException('Travel not found');
@@ -91,20 +91,20 @@ export class TravelsService {
     };
   }
 
-  /** Delete a travel. Its bills stay; they are simply no longer linked to a travel. */
+  /** Delete a travel (soft delete: the record is kept). Its bills stay; they are no longer linked to it. */
   async remove(userId: string, travelId: string) {
-    const travel = await this.prisma.travel.findFirst({ where: { id: travelId, userId } });
+    const travel = await this.prisma.travel.findFirst({ where: { id: travelId, userId, deletedAt: null } });
     if (!travel) throw new NotFoundException('Travel not found');
     await this.prisma.$transaction([
       this.prisma.bill.updateMany({ where: { travelId, userId }, data: { travelId: null } }),
-      this.prisma.travel.delete({ where: { id: travelId } }),
+      this.prisma.travel.update({ where: { id: travelId }, data: { deletedAt: new Date() } }),
     ]);
     return { success: true, message: 'Travel deleted' };
   }
 
   /** Finish a travel now, so new scans are no longer linked to it. */
   async end(userId: string, travelId: string) {
-    const travel = await this.prisma.travel.findFirst({ where: { id: travelId, userId } });
+    const travel = await this.prisma.travel.findFirst({ where: { id: travelId, userId, deletedAt: null } });
     if (!travel) throw new NotFoundException('Travel not found');
     const now = new Date();
     if (travel.endAt <= now) return { success: true, message: 'Travel already ended' };
@@ -118,10 +118,13 @@ export class TravelsService {
   /** Submit the business expenses of a travel to finance. Personal bills are never submitted. */
   async submit(userId: string, travelId: string) {
     const travel = await this.prisma.travel.findFirst({
-      where: { id: travelId, userId },
+      where: { id: travelId, userId, deletedAt: null },
       include: { bills: { where: { deletedAt: null } } },
     });
     if (!travel) throw new NotFoundException('Travel not found');
+    if (travel.type === 'PERSONAL') {
+      throw new BadRequestException('Personal travel is private and is never sent to Finance.');
+    }
     if (!['PENDING', 'REJECTED'].includes(travel.status)) {
       throw new BadRequestException('This travel has already been submitted to finance.');
     }
@@ -163,7 +166,8 @@ export class TravelsService {
     for (const b of bills) {
       if (b.deletedAt || b.status === 'INVALID_DOCUMENT') continue;
       const amount = parseAmount(this.cryptoService.decryptField(b.encryptedTotal));
-      if (b.isPersonal) personal += amount;
+      // Everything in a personal travel is personal: it never counts towards Finance.
+      if (b.isPersonal || t.type === 'PERSONAL') personal += amount;
       else business += amount;
     }
     const round = (n: number) => Math.round(n * 100) / 100;

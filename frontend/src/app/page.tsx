@@ -74,8 +74,8 @@ const ini = (n: string) =>
 const NOW = new Date();
 
 const SCREEN_TITLES: Partial<Record<Screen, string>> = {
-  dash: 'Dashboard', bills: 'My Bills', cont: 'Views', cats: 'Categories', shared: 'Shared',
-  travels: 'Travels', history: 'History', scan: 'Scan bill', prev: 'Scan bill', save: 'Save bill', ext: 'Review bill',
+  dash: 'Dashboard', bills: 'My Bills', cont: 'My Travel', cats: 'Categories', shared: 'Shared',
+  travels: 'All trips', history: 'History', scan: 'Scan bill', prev: 'Scan bill', save: 'Save bill', ext: 'Review bill',
 };
 
 /* ===================== SVG ICONS ===================== */
@@ -113,7 +113,6 @@ export default function Home() {
 
   /* --- auth --- */
   const [isSignUp, setIsSignUp] = useState(false);
-  const [signupMode, setSignupMode] = useState<'e' | 'm'>('e');
   const [authName, setAuthName] = useState('');
   const [authContact, setAuthContact] = useState('');
   const [signInId, setSignInId] = useState('');
@@ -223,6 +222,8 @@ export default function Home() {
   const [rangeFrom, setRangeFrom] = useState('');
   const [rangeTo, setRangeTo] = useState('');
   const [confirmDel, setConfirmDel] = useState<any>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmUnshare, setConfirmUnshare] = useState<string | null>(null);
   const [favs, setFavs] = useState<Set<string>>(new Set());
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [viewer, setViewer] = useState<{ url: string; pdf: boolean; title: string } | null>(null);
@@ -566,10 +567,10 @@ export default function Home() {
   const NAV_ITEMS = [
     { id: 'dash', label: 'Dashboard', icon: '⌂' },
     { id: 'bills', label: 'My Bills', icon: '▤' },
-    { id: 'cont', label: 'Views', icon: '▣' },
+    { id: 'cont', label: 'My Travel', icon: '▣' },
     { id: 'cats', label: 'Categories', icon: '≡' },
     { id: 'shared', label: 'Shared', icon: '⇄' },
-    { id: 'travels', label: 'Travels', icon: '✈' },
+    { id: 'travels', label: 'All trips', icon: '✈' },
     { id: 'history', label: 'History', icon: '◷' },
   ] as const;
 
@@ -580,56 +581,28 @@ export default function Home() {
     setPendingName('');
   };
 
-  const signupCheck = (): string | false => {
-    if (!isSignUp) return '';
-    const n = authName.trim();
-    const c = authContact.trim();
-    if (n.length < 2) { setAuthMsg('Enter your full name.'); setAuthMsgType('err'); return false; }
-    if (signupMode === 'e') {
-      if (c.indexOf('@') < 1 || c.lastIndexOf('.') < c.indexOf('@') + 2 || c.length < 6) {
-        setAuthMsg('Enter a valid email address.'); setAuthMsgType('err'); return false;
-      }
-    } else {
-      const digits = c.replace(/\D/g, '');
-      const validIndianNumber = (digits.length === 10 && /^[6-9]\d{9}$/.test(digits))
-        || (digits.length === 12 && digits.startsWith('91') && /^[6-9]\d{9}$/.test(digits.slice(2)));
-      if (!validIndianNumber) {
-        setAuthMsg('Enter a valid Indian WhatsApp number, with or without the +91 country code.');
-        setAuthMsgType('err');
-        return false;
-      }
+  /** Email or WhatsApp number, depending on the chosen option. */
+  const parseContact = (raw: string): { contact?: string; error?: string } => {
+    const c = raw.trim();
+    if (!c) return { error: 'Enter your email or WhatsApp number.' };
+    if (c.includes('@')) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c) ? { contact: c.toLowerCase() } : { error: 'Enter a valid email address.' };
     }
-    setPendingName(n);
-    if (signupMode === 'm') {
-      const digits = c.replace(/\D/g, '');
-      return digits.length === 10 ? `+91${digits}` : `+${digits}`;
-    }
-    return c;
+    const digits = c.replace(/\D/g, '');
+    if (digits.length === 10 && /^[6-9]\d{9}$/.test(digits)) return { contact: `+91${digits}` };
+    if (digits.length === 12 && digits.startsWith('91') && /^[6-9]\d{9}$/.test(digits.slice(2))) return { contact: `+${digits}` };
+    return { error: 'Enter a valid email or 10-digit WhatsApp number.' };
   };
 
   const sendOtp = async () => {
-    const sg = signupCheck();
-    if (sg === false) return;
-    let v = sg || signInId.trim();
-    if (!isSignUp && signupMode === 'e' && !/^\S+@\S+\.\S+$/.test(v)) {
-      setAuthMsg('Enter a valid email address.');
-      setAuthMsgType('err');
-      return;
-    }
-    if (!isSignUp && signupMode === 'm') {
-      const digits = v.replace(/\D/g, '');
-      const validIndianNumber = (digits.length === 10 && /^[6-9]\d{9}$/.test(digits))
-        || (digits.length === 12 && digits.startsWith('91') && /^[6-9]\d{9}$/.test(digits.slice(2)));
-      if (!validIndianNumber) {
-        setAuthMsg('Enter a valid Indian WhatsApp number, with or without the +91 country code.');
-        setAuthMsgType('err');
-        return;
-      }
-      v = digits.length === 10 ? `+91${digits}` : `+${digits}`;
-    }
+    if (isSignUp && authName.trim().length < 2) { setAuthMsg('Enter your full name.'); setAuthMsgType('err'); return; }
+    const parsed = parseContact(isSignUp ? authContact : signInId);
+    if (!parsed.contact) { setAuthMsg(parsed.error || ''); setAuthMsgType('err'); return; }
+    const v = parsed.contact;
+    if (isSignUp) setPendingName(authName.trim());
     setAuthLoading(true); setAuthMsg('');
     try {
-      const result = await api.sendOtp(v, isSignUp ? authName.trim() : undefined);
+      const result = await api.sendOtp(v, isSignUp ? 'signup' : 'signin', isSignUp ? authName.trim() : undefined);
       setSentTo(v);
       setOtpSent(true);
       setOtpNotice(result.message || `A code was sent to ${v}.`);
@@ -644,7 +617,7 @@ export default function Home() {
   const verify = async () => {
     setAuthLoading(true); setAuthMsg('');
     try {
-      const result = await api.verifyOtp(sentTo, otp.trim());
+      const result = await api.verifyOtp(sentTo, otp.trim(), isSignUp ? 'signup' : 'signin', isSignUp ? authName.trim() : undefined);
       setToken(result.accessToken);
       applyProfile(result.user);
       await loadWorkspace();
@@ -924,12 +897,12 @@ export default function Home() {
   };
 
   // Cancel on the review screen: the upload already created the bill, so remove it and its file.
-  const cancelReview = async () => {
+  const cancelReview = () => {
     if (savingRef.current) return;
-    const edited = Object.values(extFields).some((f: any) => f?.t);
-    if (!window.confirm(edited
-      ? 'Discard this bill and your edits? The scanned image will be deleted.'
-      : 'Discard this bill? The scanned image will be deleted.')) return;
+    setConfirmCancel(true);
+  };
+  const cancelReviewNow = async () => {
+    if (savingRef.current) return;
     const id = curBill?.id;
     savingRef.current = true;
     setSavingBill(true);
@@ -937,10 +910,9 @@ export default function Home() {
     try {
       if (id) {
         await api.deleteBill(String(id));
-        await api.deleteBill(String(id), true);
       }
       await refreshBills().catch(() => undefined);
-      toast('Bill discarded');
+      toast('Bill moved to Deleted bills');
       show('dash');
     } catch (error) {
       setOcrError(error instanceof Error ? error.message : 'Could not discard the bill.');
@@ -1076,6 +1048,19 @@ export default function Home() {
     setToastMsg('');
   };
 
+  // Any request answered 401 (session expired or revoked) clears the token in api.ts; return to Login.
+  const logoutRef = useRef(logout);
+  logoutRef.current = logout;
+  useEffect(() => {
+    const onSignedOut = () => {
+      logoutRef.current();
+      setAuthMsg('Your session has ended. Please log in again.');
+      setAuthMsgType('err');
+    };
+    window.addEventListener('travelogue:signed-out', onSignedOut);
+    return () => window.removeEventListener('travelogue:signed-out', onSignedOut);
+  }, []);
+
   /* ===================== BILL DETAIL ===================== */
   const openBillModal = async (id: string | number) => {
     const b = bills.find(x => String(x.id) === String(id));
@@ -1156,7 +1141,7 @@ export default function Home() {
       setConts((current) => [...current, created.name]);
       setNewContName('');
       setContMsg('');
-      toast('View created');
+      toast('Added to My Travel');
       if (bills.length) { setAddBillsTo(created.name); setModal('addBills'); }
     } catch (error) {
       setContMsg(error instanceof Error ? error.message : 'Could not create view.');
@@ -1169,7 +1154,7 @@ export default function Home() {
       setViews(current => current.filter((x: any) => x.id !== v.id));
       setConts(current => current.filter(c => c !== v.name));
       await refreshBills();
-      toast('View deleted');
+      toast('Removed from My Travel');
     } catch (error) {
       toast(`Could not delete view: ${error instanceof Error ? error.message : 'Request failed'}`);
     }
@@ -1295,7 +1280,8 @@ export default function Home() {
     }
   };
 
-  const unshare = async (shareId: string) => {
+  const unshare = (shareId: string) => setConfirmUnshare(shareId);
+  const unshareNow = async (shareId: string) => {
     try {
       await api.removeShare(shareId);
       await refreshSharing();
@@ -1357,10 +1343,8 @@ export default function Home() {
 
   const recentBills = bills.filter(b => b.st !== 'Processing').slice(0, 8);
   useEffect(() => {
-    if (screen !== 'dash' && panel !== 'fav') return;
-    const wanted = panel === 'fav' || dashTab === 'fav' ? bills.filter(b => favs.has(String(b.id)))
-      : dashTab === 'shared' ? bills.filter(b => shRecips('b:' + b.id).length > 0)
-      : rangeFrom || rangeTo ? bills.filter(b => b.st !== 'Processing') : recentBills;
+    if (panel !== 'fav') return;
+    const wanted = bills.filter(b => favs.has(String(b.id)));
     wanted.forEach(b => { void loadThumb(b); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, panel, bills, favs, dashTab, rangeFrom, rangeTo]);
@@ -1454,7 +1438,7 @@ export default function Home() {
     const x = extFields[k] || { v: '', c: 'missing', t: false };
     if (x.t) return { cls: 'acc', txt: 'Edited' };
     if (!x.v) return { cls: 'err', txt: 'Missing' };
-    return x.c === 'found' ? { cls: 'ok', txt: 'Found' } : { cls: 'warn', txt: 'Check' };
+    return x.c === 'found' ? { cls: 'ok', txt: 'Looks right' } : { cls: 'warn', txt: 'Please check' };
   };
 
   // Compact tile for the key fields: tap anywhere on it to edit.
@@ -1464,9 +1448,9 @@ export default function Home() {
       <>
         <span className="tl">
           {label}
-          {badge && <i className={`dot ${badge.cls}`} title={badge.txt} aria-label={badge.txt} />}
+          {badge && <span className={`rv-tag ${badge.cls}`}>{badge.txt}</span>}
         </span>
-        <b className={value ? '' : 'mut'}>{value || 'Add'}</b>
+        <b className={value ? '' : 'mut'}>{value || 'Tap to add'}</b>
         {k ? <span className="tp" aria-hidden="true">✎</span> : <span className="tp" aria-hidden="true">🔒</span>}
       </>
     );
@@ -1479,6 +1463,9 @@ export default function Home() {
     const f = (k: string) => extFields[k]?.v || '';
     const isPdf = capturedFile?.type === 'application/pdf';
     const needCheck = ['date', 'total', 'no', 'm', 'tax', 'pay', 'items'].filter(k => badgeFor(k).cls !== 'ok' && badgeFor(k).cls !== 'acc').length;
+    const LABELS: Record<string, string> = { total: 'Amount', date: 'Bill date', m: 'Business name', no: 'Invoice number', tax: 'Tax', pay: 'Payment', items: 'Items' };
+    const missing = ['total', 'date', 'm'].filter(k => badgeFor(k).cls === 'err').map(k => LABELS[k]);
+    const toCheck = ['total', 'date', 'm', 'no'].filter(k => badgeFor(k).cls === 'warn').map(k => LABELS[k]);
     return (
       <>
         {ocrError && <div className="msg err" role="alert">{ocrError}</div>}
@@ -1494,6 +1481,15 @@ export default function Home() {
           </div>
         </div>
 
+        {(missing.length > 0 || toCheck.length > 0) ? (
+          <div className="rv-todo" role="status">
+            {missing.length > 0 && <p><b>Missing:</b> {missing.join(', ')}. Tap the box to add it.</p>}
+            {toCheck.length > 0 && <p><b>Please check:</b> {toCheck.join(', ')}. We were not sure we read it correctly.</p>}
+          </div>
+        ) : (
+          <div className="rv-todo ok" role="status"><p>All key details found. Check them, then tap <b>Save bill</b>.</p></div>
+        )}
+
         <div className="tiles">
           <Tile label="Amount" value={f('total') ? money(f('total'), f('cur') || 'INR') : ''} editKey="amount" badgeKey="total" wide />
           <Tile label="Bill date" value={f('date') ? (toIsoDate(f('date')) ? fdate(toIsoDate(f('date'))) : f('date')) : ''} editKey="date" badgeKey="date" />
@@ -1503,16 +1499,16 @@ export default function Home() {
         </div>
 
         <details className="rv-more">
-          <summary>More details <span className="sm mut">Tax, payment, items, view</span></summary>
+          <summary>More details <span className="sm mut">Tax, payment, items, My Travel</span></summary>
           <div className="tiles">
             <Tile label="Tax" value={f('tax') ? money(f('tax'), f('cur') || 'INR') : ''} editKey="tax" badgeKey="tax" />
             <Tile label="Payment" value={f('pay')} editKey="pay" badgeKey="pay" />
-            <Tile label="View" value={`${extCont || 'None'} · ${extPers ? 'Personal' : 'Business'}`} editKey="view" wide />
+            <Tile label="My Travel" value={`${extCont || 'None'} · ${extPers ? 'Personal' : 'Business'}`} editKey="view" wide />
             <Tile label="Items" value={f('items')} editKey="items" badgeKey="items" wide />
           </div>
         </details>
 
-        <div className="rv-legend sm mut"><i className="dot ok" /> Found <i className="dot warn" /> Check <i className="dot err" /> Missing <i className="dot acc" /> Edited</div>
+        
 
         <div className="actionbar">
           <button className="btn" onClick={() => void cancelReview()} disabled={savingBill}>{discarding ? 'Discarding…' : 'Cancel'}</button>
@@ -1529,12 +1525,19 @@ export default function Home() {
       <input ref={fileInputRef} type="file" accept="image/*,application/pdf" hidden onChange={handleFileChange} />
       <input ref={camInputRef} type="file" accept="image/*" capture="environment" hidden onChange={handleFileChange} />
 
-      <div className="mock">Bill files are encrypted at rest. Review extracted details before saving.</div>
       {!isAuth && (
         <header className="tv-topbar">
           <div className="tv-tb-l">
-            <span className="tv-tb-logo"><AppMark size={20} /></span>
-            <b className="tv-tb-name">Travelogue</b>
+            {screen !== 'dash' && (
+              <button type="button" className="tv-tb-back" aria-label="Go back"
+                onClick={() => { if (screen === 'travels' && openTravelId) setOpenTravelId(null); else if (stack.length) goBack(); else show('dash'); }}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+              </button>
+            )}
+            <button type="button" className="tv-tb-home" aria-label="Travelogue home" onClick={() => show('dash')}>
+              <span className="tv-tb-logo"><AppMark size={20} /></span>
+              <b className="tv-tb-name">Travelogue</b>
+            </button>
             <span className="tv-tb-sub">/ {SCREEN_TITLES[screen] || 'Dashboard'}</span>
           </div>
           <div className="tv-tb-r">
@@ -1551,20 +1554,13 @@ export default function Home() {
                   <b className="tv-dname">{user.name}</b>
                   <button type="button" className="tv-drawer-x" aria-label="Close menu" autoFocus onClick={() => setMoreOpen(false)}><Icon name="x" size={20} /></button>
                 </div>
-                <button type="button" className="tv-sup-head" aria-expanded={supportOpen} onClick={() => setSupportOpen(o => !o)}>
-                  <span className="tv-mi"><Icon name="support" size={22} /></span>
-                  <span className="g"><b>Support</b><span className="sm mut">Help, data safety, bugs</span></span>
-                  <span className={`tv-chev${supportOpen ? ' open' : ''}`}><Icon name="chevron" size={18} /></span>
-                </button>
-                {supportOpen && (
-                  <div className="tv-sub">
-                    {SUPPORT_ITEMS.map(it => (
-                      <button key={it.id} type="button" onClick={() => { setMoreOpen(false); setMenuPanel(it.id); }}>
-                        <Icon name={it.icon} size={19} />{it.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <nav className="tv-sub tv-menu-flat" aria-label="Menu">
+                  {SUPPORT_ITEMS.map(it => (
+                    <button key={it.id} type="button" onClick={() => { setMoreOpen(false); setMenuPanel(it.id); }}>
+                      <Icon name={it.icon} size={19} />{it.label}
+                    </button>
+                  ))}
+                </nav>
                 <div className="tv-theme">
                   <b>Theme</b>
                   <div className="tv-theme-seg" role="group" aria-label="Theme">
@@ -1600,8 +1596,8 @@ export default function Home() {
         {/* ===== MAIN ===== */}
         <main>
           {/* Top Header */}
-          {(isAuth || showBack) && (
-          <header className={`top${screen === 'dash' ? ' top-dash' : ''}${!isAuth ? ' top-sub' : ''}`}>
+          {isAuth && (
+          <header className="top">
             <div className="tl">
               {showBack && (
                 <button className="back" onClick={goBack} aria-label="Go back">‹ Back</button>
@@ -1627,41 +1623,30 @@ export default function Home() {
             <section id="s-auth">
               <div className="card">
                 <div className="authlogo"><AppMark size={44} /></div>
-                <h1>{isSignUp ? 'Create account' : 'Sign in'}</h1>
+                <h1>{isSignUp ? 'Create account' : 'Login'}</h1>
                 <p className="mut">
                   {isSignUp
-                    ? 'Tell us your name, then choose email or WhatsApp number for your one-time code.'
-                    : 'Choose email or WhatsApp number for your one-time code.'}
+                    ? 'Register with your email address or WhatsApp number. We will send you a one-time code.'
+                    : 'Log in with your registered email address or WhatsApp number.'}
                 </p>
                 {!otpSent ? (
-                  <div>
+                  <form onSubmit={e => { e.preventDefault(); void sendOtp(); }}>
                     {isSignUp && (
                       <>
                         <label htmlFor="nm">Full name</label>
                         <input type="text" id="nm" placeholder="e.g. Anika Kapoor" autoComplete="name" value={authName} onChange={e => setAuthName(e.target.value)} />
-                        <div className="seg" role="group" aria-label="Sign up with">
-                          <button type="button" className={signupMode === 'e' ? 'on' : ''} onClick={() => setSignupMode('e')}>Email</button>
-                          <button type="button" className={signupMode === 'm' ? 'on' : ''} onClick={() => setSignupMode('m')}>WhatsApp</button>
-                        </div>
-                        <label htmlFor="cm">{signupMode === 'e' ? 'Email address' : 'WhatsApp number'}</label>
-                        <input type="text" id="cm" inputMode={signupMode === 'e' ? 'email' : 'tel'} placeholder={signupMode === 'e' ? 'name@company.com' : '+91 9876543210'} autoComplete={signupMode === 'e' ? 'email' : 'tel'} value={authContact} onChange={e => setAuthContact(e.target.value)} />
                       </>
                     )}
-                    {!isSignUp && (
-                      <>
-                        <div className="seg" role="group" aria-label="Send code by">
-                          <button type="button" className={signupMode === 'e' ? 'on' : ''} onClick={() => setSignupMode('e')}>Email</button>
-                          <button type="button" className={signupMode === 'm' ? 'on' : ''} onClick={() => setSignupMode('m')}>WhatsApp</button>
-                        </div>
-                        <label htmlFor="id">{signupMode === 'e' ? 'Email address' : 'WhatsApp number'}</label>
-                        <input type="text" id="id" inputMode={signupMode === 'e' ? 'email' : 'tel'} placeholder={signupMode === 'e' ? 'name@company.com' : '+91 9876543210'} autoComplete={signupMode === 'e' ? 'email' : 'tel'} value={signInId} onChange={e => setSignInId(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendOtp()} />
-                      </>
-                    )}
+                    <label htmlFor="id">Email or WhatsApp number</label>
+                    <input type="text" id="id" inputMode="email" placeholder="Email or WhatsApp number" autoComplete="username"
+                      value={isSignUp ? authContact : signInId}
+                      onChange={e => (isSignUp ? setAuthContact : setSignInId)(e.target.value)}
+                      onFocus={e => setTimeout(() => e.target.closest('.card')?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 300)} />
                     <div className="acts">
-                      <button className="btn p" onClick={sendOtp} disabled={authLoading}>{isSignUp ? 'Create account and send code' : 'Send code'}</button>
-                      <button className="btn" onClick={toggleAuth}>{isSignUp ? 'I already have an account' : 'Create an account'}</button>
+                      <button type="submit" className="btn p" disabled={authLoading}>{isSignUp ? 'Create account' : 'Login'}</button>
+                      <button type="button" className="btn" onClick={toggleAuth}>{isSignUp ? 'I already have an account' : 'Create an account'}</button>
                     </div>
-                  </div>
+                  </form>
                 ) : (
                   <div>
                     <p className="sm mut">{otpNotice || <>Code sent to <b>{sentTo}</b>.</>}</p>
@@ -1682,29 +1667,10 @@ export default function Home() {
           {/* ===== DASHBOARD ===== */}
           {screen === 'dash' && (
             <section id="s-dash">
-              <nav className="qnav" aria-label="Bill lists">
-                {([['fav', 'star', 'Favorites'], ['recent', 'clock', 'Recent'], ['shared', 'share', 'Shared'], ['deleted', 'trash', 'Deleted']] as const).map(([id, ic, label]) => (
-                  <button key={id} type="button" className={`qn${dashTab === id ? ' on' : ''}`} aria-pressed={dashTab === id}
-                    onClick={() => { setDashTab(id); setQuickMore(false); if (id === 'deleted') void loadDeleted(); }}>
-                    <QIcon name={ic} />{label}
-                  </button>
-                ))}
-                <div className="qn-wrap">
-                  <button type="button" className={`qn${quickMore ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={quickMore} onClick={() => setQuickMore(o => !o)}>
-                    <QIcon name="more" />More
-                  </button>
-                  {quickMore && (
-                    <>
-                      <div className="menu-scrim" onClick={() => setQuickMore(false)} />
-                      <div className="profile-menu more-menu qmenu" role="menu">
-                        <button type="button" role="menuitem" onClick={() => openPanel('range')}><span aria-hidden="true">📅</span> Date Range</button>
-                        <button type="button" role="menuitem" onClick={() => openPanel('reports')}><span aria-hidden="true">▥</span> Reports</button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </nav>
               <TravelHomeCard active={activeTravel} onCreate={() => setTravelFormOpen(true)} onOpen={id => { setOpenTravelId(id); show('travels'); }} />
+              <div className="tv-alltrips-row">
+                <button type="button" className="tv-alltrips" onClick={() => { setOpenTravelId(null); show('travels'); }}>All trips ›</button>
+              </div>
               {(() => {
                 const inRange = (b: any) => {
                   const d = String(b.date || '').slice(0, 10);
@@ -1713,18 +1679,38 @@ export default function Home() {
                   return true;
                 };
                 const active = bills.filter(b => b.st !== 'Processing');
-                const title = { fav: 'Favorites', recent: 'Recent', shared: 'Shared', deleted: 'Deleted' }[dashTab];
+                const title = { fav: 'Favorite Bills', recent: 'Recent Bills', shared: 'Shared Bills', deleted: 'Deleted Bills' }[dashTab];
                 const sharedIn = incomingShared.flatMap((g: any) => g.bills.map((b: any) => ({ ...b, _in: true, _from: g.who?.name })));
                 const list: any[] = (dashTab === 'fav' ? active.filter(b => favs.has(String(b.id)))
-                  : dashTab === 'recent' ? (rangeFrom || rangeTo ? active : recentBills)
+                  : dashTab === 'recent' ? active
                   : dashTab === 'shared' ? [...active.filter(b => shRecips('b:' + b.id).length > 0), ...sharedIn]
                   : deletedBills).filter(inRange);
-                const empty = { fav: 'No favorites yet. Tap ☆ next to a bill to add it here.', recent: 'No bills yet. Tap Scan Bill below to add your first bill.', shared: 'No shared bills yet. Tap the share icon on a bill to share it.', deleted: 'No deleted bills.' }[dashTab];
+                const empty = { fav: 'No favorites yet. Tap ☆ on a bill to add it here.', recent: 'No bills yet. Tap Scan Bill below to add your first bill.', shared: 'No shared bills yet. Tap the share icon on a bill to share it.', deleted: 'No deleted bills.' }[dashTab];
                 return (
                   <>
-                    <div className="dash-head">
+                    <div className="dash-head tv-rb-head">
                       <h2>{title}</h2>
-                      {dashTab === 'recent' && bills.length > 0 && !rangeFrom && !rangeTo && <button className="btn lnk" onClick={() => show('bills')}>See all ({bills.length})</button>}
+                      <div className="tv-rb-tools">
+                        <button type="button" className={dashTab === 'recent' ? 'on' : ''} aria-pressed={dashTab === 'recent'} aria-label="Recent bills" title="Recent"
+                          onClick={() => { setDashTab('recent'); setQuickMore(false); }}><QIcon name="clock" /></button>
+                        <button type="button" className={dashTab === 'fav' ? 'on' : ''} aria-pressed={dashTab === 'fav'} aria-label="Favorite bills" title="Favorites"
+                          onClick={() => { setDashTab('fav'); setQuickMore(false); }}><QIcon name="star" /></button>
+                        <div className="qn-wrap">
+                          <button type="button" className={dashTab === 'shared' || dashTab === 'deleted' || quickMore ? 'on' : ''} aria-haspopup="menu" aria-expanded={quickMore} aria-label="More options" title="More"
+                            onClick={() => setQuickMore(o => !o)}><QIcon name="more" /></button>
+                          {quickMore && (
+                            <>
+                              <div className="menu-scrim" onClick={() => setQuickMore(false)} />
+                              <div className="profile-menu more-menu qmenu" role="menu">
+                                <button type="button" role="menuitem" onClick={() => { setDashTab('shared'); setQuickMore(false); }}><QIcon name="share" /> Shared bills</button>
+                                <button type="button" role="menuitem" onClick={() => { setDashTab('deleted'); setQuickMore(false); void loadDeleted(); }}><QIcon name="trash" /> Deleted bills</button>
+                                <button type="button" role="menuitem" onClick={() => openPanel('range')}><span aria-hidden="true">📅</span> Date range</button>
+                                <button type="button" role="menuitem" onClick={() => openPanel('reports')}><span aria-hidden="true">▥</span> Reports</button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </div>
                     {(rangeFrom || rangeTo) && (
                       <div className="range-chip">
@@ -1740,7 +1726,6 @@ export default function Home() {
                           <div key={b.id} className="drow">
                             <span className="g"><b>{b.m}</b><span className="sm mut">{fdate(b.date)} · {money(b.total, b.cur)}</span></span>
                             <button type="button" className="btn" onClick={() => void restoreBill(b)}>Restore</button>
-                            <button type="button" className="btn danger" onClick={() => void deleteForever(b)} aria-label={`Delete bill from ${b.m} forever`}>Delete forever</button>
                           </div>
                         ))}
                       </div>
@@ -1761,25 +1746,24 @@ export default function Home() {
                             );
                           }
                           return (
-                            <div key={id} className="rrow">
-                              <button type="button" className={`star${favs.has(id) ? ' on' : ''}`} onClick={() => toggleFav(id)}
+                            <div key={id} className="tv-brow">
+                              <button type="button" className="tv-brow-main" onClick={() => openBillModal(b.id)} aria-label={`Open bill from ${b.m}`}>
+                                <span className="sm mut">{fdate(b.date || String(b.added).slice(0, 10))}</span>
+                                <b className="tv-brow-m">{b.m}</b>
+                              </button>
+                              <span className="tv-brow-amt">{b.cur} {Number(String(b.total).replace(/,/g, '') || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                              <button type="button" className={`tv-brow-star${favs.has(id) ? ' on' : ''}`} onClick={() => toggleFav(id)}
                                 aria-pressed={favs.has(id)} aria-label={favs.has(id) ? 'Remove from favorites' : 'Add to favorites'}>
                                 {favs.has(id) ? '★' : '☆'}
                               </button>
-                              <button type="button" className="thumb" onClick={() => void openViewer(b)} aria-label={`View image of bill from ${b.m}`}>
-                                {t && t !== 'pdf' && t !== 'error'
-                                  ? <img src={t} alt="" />
-                                  : <span aria-hidden="true">{t === 'pdf' ? 'PDF' : '▤'}</span>}
-                              </button>
-                              <button type="button" className="rinfo" onClick={() => openBillModal(b.id)}>
-                                <span className="g">
-                                  <b>{b.m}</b>
-                                  <span className="sm mut">{fdate(b.date)}{b.cat ? ' · ' + b.cat : ''}</span>
-                                </span>
-                                <span className="amt">{money(b.total, b.cur)}</span>
-                              </button>
-                              <button type="button" className="ract" onClick={() => openShare('b', b.id)} aria-label={`Share bill from ${b.m}`} title="Share"><QIcon name="share" /></button>
-                              <button type="button" className="ract del" onClick={() => deleteBill(b)} aria-label={`Delete bill from ${b.m}`} title="Delete"><QIcon name="trash" /></button>
+                              <span className="tv-brow-acts">
+                                <button type="button" onClick={() => openShare('b', b.id)} aria-label={`Share bill from ${b.m}`} title="Share"><QIcon name="share" /></button>
+                                <button type="button" className="del" onClick={() => deleteBill(b)} aria-label={`Delete bill from ${b.m}`} title="Delete"><QIcon name="trash" /></button>
+                                <button type="button" onClick={() => openBillModal(b.id)} aria-label={`Edit bill from ${b.m}`} title="Edit">
+                                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>
+                                </button>
+                              </span>
+                              <span className="tv-brow-trip">{b.travelName || (b.pers ? 'Personal' : '')}</span>
                             </div>
                           );
                         })}
@@ -1788,7 +1772,6 @@ export default function Home() {
                   </>
                 );
               })()}
-              <ScanButton active={activeTravel} onScan={goScan} />
             </section>
           )}
 
@@ -1797,16 +1780,14 @@ export default function Home() {
             <section id="s-travels">
               {openTravelId ? (
                 <>
-                  <button type="button" className="btn lnk tv-back" onClick={() => setOpenTravelId(null)}>‹ All travels</button>
                   <TravelDashboard key={openTravelId + ':' + travelRev} travelId={openTravelId} onChanged={() => void refreshTravels()}
                     onOpenBill={id => void openBillModal(id)} onScan={goScan}
-                    onDeleted={() => { setOpenTravelId(null); void refreshTravels(); void refreshBills(); toast('Travel deleted'); }} />
+                    onDeleted={() => { setOpenTravelId(null); void refreshTravels(); void refreshBills(); toast('Trip deleted'); }} />
                 </>
               ) : (
-                <TravelsList travels={travels} onOpen={setOpenTravelId} onCreate={() => setTravelFormOpen(true)}
-                  onChanged={() => { void refreshTravels(); void refreshBills(); toast('Travel deleted'); }} />
+                <TravelsList travels={travels} bills={bills} onOpen={setOpenTravelId} onOpenBill={id => openBillModal(id)} onCreate={() => setTravelFormOpen(true)}
+                  onChanged={() => { void refreshTravels(); void refreshBills(); toast('Trip deleted'); }} />
               )}
-              <ScanButton active={activeTravel} onScan={goScan} />
             </section>
           )}
 
@@ -1871,7 +1852,7 @@ export default function Home() {
               <h1>Save bill</h1>
               <p className="mut">Choose where this bill belongs.</p>
               <div className="card">
-                <label htmlFor="sC">View</label>
+                <label htmlFor="sC">My Travel</label>
                 <select id="sC" value={saveCont} onChange={e => setSaveCont(e.target.value)}>
                   <option value="">Select a view</option>
                   {conts.map(c => <option key={c}>{c}</option>)}
@@ -2038,10 +2019,10 @@ export default function Home() {
           {/* ===== VIEWS SCREEN ===== */}
           {screen === 'cont' && (
             <section id="s-cont">
-              <h1>My views</h1>
+              <h1>My Travel</h1>
               <p className="mut">Group bills by trip, client, project or month.</p>
               <div className="card">
-                <label htmlFor="nC">New view</label>
+                <label htmlFor="nC">New My Travel list</label>
                 <div className="row">
                   <input type="text" id="nC" placeholder="e.g. Bengaluru Conference" value={newContName} onChange={e => { setNewContName(e.target.value); setContMsg(''); }} onKeyDown={e => e.key === 'Enter' && addView()} />
                   <button className="btn p" style={{ flex: '0 0 auto' }} onClick={addView}>Create</button>
@@ -2069,7 +2050,7 @@ export default function Home() {
                       <div className="vseg" role="group" aria-label={`Actions for ${c}`}>
                         <button onClick={() => openAddBills(c)}>Add bills</button>
                         <button onClick={() => openShare('v', c)}>Share</button>
-                        <button className="tv-vdel" onClick={() => { const v = views.find((x: any) => x.name === c); if (v) setConfirmView({ id: v.id, name: v.name }); }} aria-label={`Delete view ${c}`}>Delete</button>
+                        <button className="tv-vdel" onClick={() => { const v = views.find((x: any) => x.name === c); if (v) setConfirmView({ id: v.id, name: v.name }); }} aria-label={`Delete ${c} from My Travel`}>Delete</button>
                       </div>
                     </div>
                   );
@@ -2191,36 +2172,17 @@ export default function Home() {
         </main>
       </div>
 
-      {/* ===== BOTTOM NAV (mobile) ===== */}
-      {!isAuth && screen !== 'scan' && screen !== 'ext' && (
-        <>
-          {navMoreOpen && (
-            <div className="tv-bmore-back" onClick={() => setNavMoreOpen(false)}>
-              <div className="tv-bmore" role="menu" aria-label="More" onClick={e => e.stopPropagation()}>
-                {NAV_ITEMS.slice(3).map(n => (
-                  <button key={n.id} type="button" role="menuitem" className={navActive(n.id) ? 'on' : ''}
-                    onClick={() => { setNavMoreOpen(false); show(n.id as Screen); }}>
-                    <span aria-hidden="true">{n.icon}</span>
-                    {n.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <nav className="bnav tv-bnav4" id="nav2">
-            {NAV_ITEMS.slice(0, 3).map(n => (
-              <button key={n.id} className={`nav${navActive(n.id) ? ' on' : ''}`} onClick={() => { setNavMoreOpen(false); show(n.id as Screen); }}>
-                <span aria-hidden="true">{n.icon}</span>
-                {n.label}
-              </button>
-            ))}
-            <button type="button" className={`nav${navMoreOpen || NAV_ITEMS.slice(3).some(n => navActive(n.id)) ? ' on' : ''}`}
-              aria-haspopup="menu" aria-expanded={navMoreOpen} onClick={() => setNavMoreOpen(o => !o)}>
-              <span aria-hidden="true">⋯</span>
-              More
+      {/* ===== FOOTER: Scan Bill ===== */}
+      {!isAuth && !['scan', 'prev', 'save', 'ext'].includes(screen) && (
+        <footer className="tv-foot">
+          {screen !== 'dash' && (
+            <button type="button" className="tv-foot-home" aria-label="Home" onClick={() => { setOpenTravelId(null); show('dash'); }}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /></svg>
+              <span>Home</span>
             </button>
-          </nav>
-        </>
+          )}
+          <ScanButton active={activeTravel} onScan={goScan} inline label="Scan Bill" />
+        </footer>
       )}
 
       {/* ===== TRAVEL: creation form, menu panels, status pop-ups ===== */}
@@ -2238,7 +2200,8 @@ export default function Home() {
               <h3 id="tv-menu-title">{MENU_TITLES[menuPanel]}</h3>
               <button type="button" className="x" onClick={() => setMenuPanel(null)} aria-label="Close"></button>
             </div>
-            <MenuPanelBody key={menuPanel} panel={menuPanel} />
+            <MenuPanelBody key={menuPanel} panel={menuPanel} onReportBug={() => setMenuPanel('bug')}
+              onStart={() => { setMenuPanel(null); setTravelFormOpen(true); }} />
           </div>
         </div>
       )}
@@ -2258,8 +2221,8 @@ export default function Home() {
 
             {panel === 'scan' && (
               <div className="tv-scan-choice" role="group" aria-label="Scan a bill">
-                <button type="button" onClick={openCam}><Icon name="camera" size={26} /><b>Take a photo</b></button>
-                <button type="button" onClick={goUpload}><Icon name="image" size={26} /><b>Choose from gallery</b></button>
+                <button type="button" onClick={openCam}><Icon name="camera" size={26} /><b>Take a Photo</b></button>
+                <button type="button" onClick={goUpload}><Icon name="image" size={26} /><b>Upload from Gallery</b></button>
               </div>
             )}
 
@@ -2378,27 +2341,38 @@ export default function Home() {
         </div>
       )}
 
+      {confirmCancel && (
+        <ConfirmDialog
+          title="Are you sure you want to cancel?"
+          message={Object.values(extFields).some((f: any) => f?.t)
+            ? 'Your edits will be lost. This bill moves to Deleted bills, where you can restore it.'
+            : 'This bill moves to Deleted bills, where you can restore it.'}
+          confirmLabel="Yes, cancel"
+          onCancel={() => setConfirmCancel(false)}
+          onConfirm={async () => { setConfirmCancel(false); await cancelReviewNow(); }}
+        />
+      )}
+      {confirmUnshare && (
+        <ConfirmDialog
+          title="Are you sure you want to remove access?"
+          message="This person will no longer be able to see what you shared."
+          confirmLabel="Remove access"
+          onCancel={() => setConfirmUnshare(null)}
+          onConfirm={async () => { const id = confirmUnshare; setConfirmUnshare(null); await unshareNow(id); }}
+        />
+      )}
       {confirmDel && (
         <ConfirmDialog
-          title="Delete this bill?"
-          message={`Are you sure you want to delete the bill from ${confirmDel.m}? It moves to Deleted bills, where you can restore it.`}
+          title="Are you sure you want to delete this?"
+          message={`The bill from ${confirmDel.m} moves to Deleted bills, where you can restore it.`}
           onCancel={() => setConfirmDel(null)}
           onConfirm={() => confirmDeleteBill()}
         />
       )}
-      {confirmForever && (
-        <ConfirmDialog
-          title="Delete this bill permanently?"
-          message={`Are you sure you want to permanently delete the bill from ${confirmForever.m}? Its image is deleted too and this can't be undone.`}
-          confirmLabel="Delete forever"
-          onCancel={() => setConfirmForever(null)}
-          onConfirm={async () => { const b = confirmForever; setConfirmForever(null); await deleteForeverNow(b); }}
-        />
-      )}
       {confirmView && (
         <ConfirmDialog
-          title="Delete this view?"
-          message={`Are you sure you want to delete the view "${confirmView.name}"? Its bills are kept and become unassigned, and any shares of this view stop working.`}
+          title="Are you sure you want to delete this?"
+          message={`"${confirmView.name}" will be removed from My Travel. Its bills are kept, and sharing it stops.`}
           onCancel={() => setConfirmView(null)}
           onConfirm={async () => { const v = confirmView; setConfirmView(null); await deleteViewNow(v); }}
         />
@@ -2409,7 +2383,7 @@ export default function Home() {
         <div className="modal-backdrop" onClick={e => { if (e.target === e.currentTarget) setEditKey(null); }}>
           <dialog open className="edit-pop" onClick={e => e.stopPropagation()}>
             <button className="x" onClick={() => setEditKey(null)} aria-label="Close"></button>
-            <h2>{({ date: 'Bill date', amount: 'Amount', no: 'Invoice number', m: 'Business name', tax: 'Tax', pay: 'Payment details', items: 'Items', cat: 'Category', view: 'View and type' } as Record<string, string>)[editKey]}</h2>
+            <h2>{({ date: 'Bill date', amount: 'Amount', no: 'Invoice number', m: 'Business name', tax: 'Tax', pay: 'Payment details', items: 'Items', cat: 'Category', view: 'My Travel and type' } as Record<string, string>)[editKey]}</h2>
             {editKey === 'date' && (
               <>
                 <label htmlFor="ed_date">Date on the bill</label>
@@ -2459,7 +2433,7 @@ export default function Home() {
             )}
             {editKey === 'view' && (
               <>
-                <label htmlFor="ed_view">View</label>
+                <label htmlFor="ed_view">My Travel</label>
                 <select id="ed_view" value={editDraft.view || ''} onChange={e => setEditDraft(d => ({ ...d, view: e.target.value }))}>
                   {conts.map(c => <option key={c}>{c}</option>)}
                 </select>
@@ -2591,7 +2565,7 @@ export default function Home() {
               <dt>Tax</dt><dd>{money(modalBill.tax, modalBill.cur)}</dd>
               <dt>Items</dt><dd style={{ whiteSpace: 'pre-line' }}>{modalBill.items || 'Not available'}</dd>
               <dt>Payment</dt><dd>{modalBill.pay || 'Not available'}</dd>
-              <dt>View</dt><dd>{modalBill.cont}</dd>
+              <dt>My Travel</dt><dd>{modalBill.cont}</dd>
               <dt>Category</dt><dd>{modalBill.cat} / {modalBill.sub}</dd>
               <dt>Type</dt><dd>{modalBill.pers ? 'Personal' : 'Business'}</dd>
               <dt>Status</dt><dd>{modalBill.st}</dd>
@@ -2751,7 +2725,7 @@ export default function Home() {
               <dt>Payment</dt><dd>{sharedViewBill.pay || 'Not available'}</dd>
               <dt>Category</dt><dd>{sharedViewBill.cat} / {sharedViewBill.sub}</dd>
               {sharedViewBill.by && <><dt>Shared by</dt><dd>{sharedViewBill.by}</dd></>}
-              {sharedViewBill.grp && <><dt>View</dt><dd>{sharedViewBill.grp}</dd></>}
+              {sharedViewBill.grp && <><dt>My Travel</dt><dd>{sharedViewBill.grp}</dd></>}
             </dl>
             <p className="mut sm">You can view and download only.</p>
             <div className="acts">
