@@ -47,7 +47,7 @@ export class BillsService implements OnModuleInit {
     }
 
     if (dto.viewId) {
-      const view = await this.prisma.view.findFirst({ where: { id: dto.viewId, userId } });
+      const view = await this.prisma.view.findFirst({ where: { id: dto.viewId, userId, deletedAt: null } });
       if (!view) {
         throw new BadRequestException('The selected view does not exist.');
       }
@@ -56,7 +56,7 @@ export class BillsService implements OnModuleInit {
     let travelId: string | null = null;
     let travelIsPersonal = false;
     if (dto.travelId) {
-      const travel = await this.prisma.travel.findFirst({ where: { id: dto.travelId, userId } });
+      const travel = await this.prisma.travel.findFirst({ where: { id: dto.travelId, userId, deletedAt: null } });
       if (!travel) {
         throw new BadRequestException('The selected travel does not exist.');
       }
@@ -176,7 +176,7 @@ export class BillsService implements OnModuleInit {
     }
 
     if (dto.viewId) {
-      const view = await this.prisma.view.findFirst({ where: { id: dto.viewId, userId } });
+      const view = await this.prisma.view.findFirst({ where: { id: dto.viewId, userId, deletedAt: null } });
       if (!view) {
         throw new BadRequestException('The selected view does not exist.');
       }
@@ -345,7 +345,7 @@ export class BillsService implements OnModuleInit {
     if (!bill) throw new NotFoundException('Bill not found');
 
     const view = await this.prisma.view.findFirst({
-      where: { id: targetViewId, userId },
+      where: { id: targetViewId, userId, deletedAt: null },
     });
     if (!view) throw new NotFoundException('Target view not found');
 
@@ -375,14 +375,14 @@ export class BillsService implements OnModuleInit {
   }
 
   /**
-   * Permanently remove a bill that is already in "Deleted bills", including its stored file.
+   * Bills and their documents are never permanently deleted (soft delete only).
+   * Kept for older app versions that still call ?permanent=true: the bill stays in "Deleted bills".
    */
   async deleteBillPermanently(userId: string, billId: string) {
-    const bill = await this.prisma.bill.findFirst({ where: { id: billId, userId, deletedAt: { not: null } } });
-    if (!bill) throw new NotFoundException('Deleted bill not found');
-    await this.prisma.bill.delete({ where: { id: billId } });
-    await this.storageService.removeFile(bill.filePath);
-    return { success: true, message: 'Bill deleted permanently' };
+    const bill = await this.prisma.bill.findFirst({ where: { id: billId, userId } });
+    if (!bill) throw new NotFoundException('Bill not found');
+    if (!bill.deletedAt) await this.prisma.bill.update({ where: { id: billId }, data: { deletedAt: new Date() } });
+    return { success: true, message: 'Bill moved to Deleted bills' };
   }
 
   /** OCR results hold merchant, totals and items, so they are stored encrypted like the bill fields. */

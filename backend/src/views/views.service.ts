@@ -7,7 +7,7 @@ export class ViewsService {
 
   async listViews(userId: string) {
     const views = await this.prisma.view.findMany({
-      where: { userId },
+      where: { userId, deletedAt: null },
       include: {
         _count: { select: { bills: { where: { deletedAt: null } } } },
       },
@@ -27,7 +27,7 @@ export class ViewsService {
     if (!cleanName) throw new BadRequestException('View name cannot be empty');
 
     const existing = await this.prisma.view.findFirst({
-      where: { userId, name: cleanName },
+      where: { userId, name: cleanName, deletedAt: null },
     });
     if (existing) throw new BadRequestException('A view with this name already exists');
 
@@ -36,21 +36,21 @@ export class ViewsService {
     });
   }
 
-  /** Delete a view. Its bills are kept and become unassigned; shares of the view are removed. */
+  /** Delete a view (soft delete: the record is kept). Its bills become unassigned; sharing it stops. */
   async deleteView(userId: string, viewId: string) {
-    const view = await this.prisma.view.findFirst({ where: { id: viewId, userId } });
+    const view = await this.prisma.view.findFirst({ where: { id: viewId, userId, deletedAt: null } });
     if (!view) throw new NotFoundException('View not found');
     await this.prisma.$transaction([
       this.prisma.bill.updateMany({ where: { viewId, userId }, data: { viewId: null } }),
       this.prisma.share.deleteMany({ where: { viewId } }),
-      this.prisma.view.delete({ where: { id: viewId } }),
+      this.prisma.view.update({ where: { id: viewId }, data: { deletedAt: new Date() } }),
     ]);
     return { success: true, message: `${view.name} deleted` };
   }
 
   async addBillsToView(userId: string, viewId: string, billIds: string[]) {
     const view = await this.prisma.view.findFirst({
-      where: { id: viewId, userId },
+      where: { id: viewId, userId, deletedAt: null },
     });
     if (!view) throw new NotFoundException('View not found');
 

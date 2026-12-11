@@ -61,6 +61,11 @@ export class NotificationService {
       return;
     }
     if (!contact.includes('@')) {
+      if (this.devMode) {
+        this.logger.warn(`[OTP_DEV_MODE] WhatsApp code for ${contact}: ${code}`);
+        return;
+      }
+      // No WhatsApp provider is connected yet (needs e.g. Meta WhatsApp Business API credentials).
       throw new ServiceUnavailableException(
         'WhatsApp codes are not available yet. Please sign in with your email address.',
       );

@@ -40,6 +40,8 @@ model View {
   bills     Bill[]
   shares    Share[]
   createdAt DateTime @default(now())
+  // Soft delete: hidden from the user, never removed from the database.
+  deletedAt DateTime?
 }
 
 // 4. Category & Subcategory Catalog
@@ -127,6 +129,8 @@ model Travel {
   bills         Bill[]
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  // Soft delete: hidden from the user, never removed from the database.
+  deletedAt     DateTime?
 
   @@index([userId, startAt])
 }

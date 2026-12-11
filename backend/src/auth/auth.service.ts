@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, UnauthorizedException, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, BadRequestException, UnauthorizedException, ServiceUnavailableException, NotFoundException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import { SendOtpDto } from './dto/send-otp.dto';
@@ -29,6 +29,17 @@ export class AuthService {
 
     if (!isEmail && !isPhone) {
       throw new BadRequestException('Please enter a valid email address or 10-digit mobile number.');
+    }
+
+    // Sign in needs an existing account; Create account needs a new one.
+    const mode = dto.mode === 'signup' ? 'signup' : 'signin';
+    const existingUser = await this.prisma.user.findUnique({ where: { contact }, select: { id: true } });
+    if (mode === 'signin' && !existingUser) {
+      throw new NotFoundException('No account found for this email or number. Tap "Create an account" first.');
+    }
+    if (mode === 'signup') {
+      if (existingUser) throw new ConflictException('An account already exists for this email or number. Please sign in.');
+      if (!dto.name || dto.name.trim().length < 2) throw new BadRequestException('Enter your full name.');
     }
 
     // Rate limiting: max 5 requests in last 10 minutes
@@ -72,28 +83,15 @@ export class AuthService {
       throw error;
     }
 
-    // Save user draft name if provided
-    if (dto.name) {
-      const existing = await this.prisma.user.findUnique({ where: { contact } });
-      if (!existing) {
-        await this.prisma.user.create({
-          data: { contact, name: dto.name.trim() },
-        });
-      } else if (!existing.name) {
-        await this.prisma.user.update({
-          where: { contact },
-          data: { name: dto.name.trim() },
-        });
-      }
-    }
-
     return {
       success: true,
       message: useFixedDevCode
         ? `Local development only: no message was sent. Enter code ${code} for ${contact}.`
         : this.notifications.showOnScreen
         ? `Demo mode: your sign-in code is ${code}.`
-        : `We sent a 6-digit code to ${contact}. Check your inbox and spam folder.`,
+        : contact.includes('@')
+          ? `We sent a 6-digit code to ${contact}. Check your inbox and spam folder.`
+          : `We sent a 6-digit code to ${contact} on WhatsApp.`,
       contact,
     };
   }
@@ -133,16 +131,16 @@ export class AuthService {
       throw new UnauthorizedException('That code is not correct or has expired. Please check and try again.');
     }
 
-    // Find or create User
+    // Accounts are created only through "Create account", after the code is verified.
     let user = await this.prisma.user.findUnique({ where: { contact } });
     if (!user) {
+      if (dto.mode !== 'signup') {
+        throw new NotFoundException('No account found for this email or number. Tap "Create an account" first.');
+      }
+      const name = (dto.name || '').trim();
       user = await this.prisma.user.create({
-        data: {
-          contact,
-          name: contact.includes('@') ? contact.split('@')[0] : 'User',
-        },
+        data: { contact, name: name.length >= 2 ? name : contact.includes('@') ? contact.split('@')[0] : 'User' },
       });
-
     }
 
     // Ensure users created during signup also receive the default views.

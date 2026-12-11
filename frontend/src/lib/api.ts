@@ -52,6 +52,12 @@ async function request(endpoint: string, options: RequestInit = {}) {
 
   const data = await res.json().catch(() => ({}));
 
+  if (res.status === 401 && token) {
+    // Session expired or revoked: forget it and return to sign in.
+    removeToken();
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('travelogue:signed-out'));
+  }
+
   if (!res.ok) {
     throw new Error((Array.isArray(data.message) ? data.message.join(' ') : data.message) || `Request failed with status ${res.status}`);
   }
@@ -73,16 +79,16 @@ async function requestBlob(endpoint: string) {
 
 export const api = {
   // Auth
-  sendOtp: (contact: string, name?: string) =>
+  sendOtp: (contact: string, mode: 'signin' | 'signup', name?: string) =>
     request('/auth/otp/send', {
       method: 'POST',
-      body: JSON.stringify({ contact, name }),
+      body: JSON.stringify({ contact, mode, name }),
     }),
 
-  verifyOtp: (contact: string, code: string) =>
+  verifyOtp: (contact: string, code: string, mode: 'signin' | 'signup', name?: string) =>
     request('/auth/otp/verify', {
       method: 'POST',
-      body: JSON.stringify({ contact, code }),
+      body: JSON.stringify({ contact, code, mode, name }),
     }),
 
   getMe: () => request('/auth/me'),
