@@ -1,4 +1,4 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
@@ -12,7 +12,7 @@ import type { Transporter } from 'nodemailer';
  * Local development without SMTP: OTP_DEV_MODE=true logs the code to the server console.
  */
 @Injectable()
-export class NotificationService {
+export class NotificationService implements OnModuleInit {
   private readonly logger = new Logger(NotificationService.name);
   private readonly transporter: Transporter | null;
   private readonly from: string;
@@ -50,6 +50,18 @@ export class NotificationService {
       : this.devMode
         ? 'OTP_DEV_MODE: codes are logged to the console, no email is sent.'
         : 'SMTP is not configured: email OTP delivery is unavailable.');
+  }
+
+  /** On start, check the SMTP login once and log the result (no secrets), so delivery problems show in the server log. */
+  async onModuleInit(): Promise<void> {
+    if (!this.transporter) return;
+    try {
+      await this.transporter.verify();
+      this.logger.log('SMTP check: login OK, emails can be sent.');
+    } catch (error) {
+      const e = error as { code?: string; responseCode?: number; message?: string };
+      this.logger.error(`SMTP check failed: ${e.code || ''} ${e.responseCode || ''} ${e.message || error}`.trim());
+    }
   }
 
   get emailConfigured(): boolean {

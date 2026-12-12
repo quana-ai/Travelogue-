@@ -250,7 +250,7 @@ jobs:
             docker ps --filter name=travelogue --format '{{.Names}} {{.Image}} {{.Status}}'
             docker logs --tail 15 travelogue
             docker logs travelogue 2>&1 | grep -m1 'Bill files are stored' || true
-            docker logs travelogue 2>&1 | grep -m1 -E 'OTP email delivery|SMTP is not configured|OTP_DEV_MODE' || true
+            docker logs travelogue 2>&1 | grep -E 'OTP email delivery|SMTP is not configured|OTP_DEV_MODE|SMTP check' | tail -3 || true
             [ "$status" = healthy ] || { echo "Container did not become healthy"; exit 1; }
             docker image prune -f >/dev/null
 
