@@ -155,6 +155,18 @@ jobs:
         if: env.VPS_HOST != ''
 
       # Keep the server's compose file in step with main (its .env stays on the server).
+      # The server may briefly block SSH after several logins in a row; wait for it instead of failing.
+      - name: Wait for the server to accept SSH
+        if: env.VPS_HOST != ''
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          for i in $(seq 1 40); do
+            if timeout 8 bash -c "</dev/tcp/$HOST/22" 2>/dev/null; then echo "SSH reachable (try $i)"; exit 0; fi
+            echo "SSH not reachable yet (try $i of 40), waiting 30s..."; sleep 30
+          done
+          echo "Server SSH still unreachable after 20 minutes"; exit 1
+
       - name: Copy docker-compose.yml to the server
         if: env.VPS_HOST != ''
         uses: appleboy/scp-action@v0.1.7
