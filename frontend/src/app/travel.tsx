@@ -222,7 +222,7 @@ export function TravelHomeCard({ active, onCreate, onOpen }: { active: Travel | 
 /* ---------- confirmation popup ---------- */
 export function ConfirmDialog({ title, message, confirmLabel = 'Delete', onConfirm, onCancel }: {
   title: string;
-  message: string;
+  message?: string;
   confirmLabel?: string;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
@@ -230,10 +230,10 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Delete', onConfi
   const [busy, setBusy] = useState(false);
   return (
     <div className="tv-modal-back tv-center" onClick={e => { if (e.target === e.currentTarget && !busy) onCancel(); }}>
-      <div className="tv-modal tv-confirm-dlg" role="alertdialog" aria-modal="true" aria-labelledby="tv-cd-t" aria-describedby="tv-cd-m">
+      <div className="tv-modal tv-confirm-dlg" role="alertdialog" aria-modal="true" aria-labelledby="tv-cd-t" aria-describedby={message ? 'tv-cd-m' : undefined}>
         <span className="tv-cd-ic" aria-hidden="true"><Icon name="trash" size={22} /></span>
         <h3 id="tv-cd-t">{title}</h3>
-        <p id="tv-cd-m" className="sm mut">{message}</p>
+        {message && <p id="tv-cd-m" className="sm mut">{message}</p>}
         <div className="tv-actions">
           <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="button" className="btn tv-danger" disabled={busy}
@@ -438,7 +438,6 @@ export function TravelsList({ travels, bills = [], onOpen, onOpenBill, onCreate,
       {toDelete && (
         <ConfirmDialog
           title="Are you sure you want to delete this?"
-          message={`"${toDelete.name}" will be removed. Its bills are kept but will no longer belong to a trip.`}
           onCancel={() => setToDelete(null)}
           onConfirm={async () => {
             try {
@@ -597,7 +596,6 @@ export function TravelDashboard({ travelId, onChanged, onOpenBill, onScan, onDel
       {askDelete && (
         <ConfirmDialog
           title="Are you sure you want to delete this?"
-          message={`"${data.name}" will be removed. Its bills are kept but will no longer belong to a trip.`}
           onCancel={() => setAskDelete(false)}
           onConfirm={async () => {
             try {

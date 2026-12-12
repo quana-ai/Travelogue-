@@ -887,7 +887,7 @@ export default function Home() {
       });
       await refreshBills();
       toast(result.status === 'VERIFIED' ? 'Bill saved' : 'Saved. Some details still need review');
-      show('bills');
+      show('dash');
     } catch (error) {
       setOcrError(error instanceof Error ? error.message : 'Could not save bill details.');
     } finally {
@@ -2194,8 +2194,8 @@ export default function Home() {
         }} />
       )}
       {menuPanel && (
-        <div className="tv-modal-back" onClick={e => { if (e.target === e.currentTarget) setMenuPanel(null); }}>
-          <div className="tv-modal" role="dialog" aria-modal="true" aria-labelledby="tv-menu-title">
+        <div className={`tv-modal-back tv-center`} onClick={e => { if (e.target === e.currentTarget) setMenuPanel(null); }}>
+          <div className={`tv-modal tv-mid`} role="dialog" aria-modal="true" aria-labelledby="tv-menu-title">
             <div className="tv-modal-head">
               <h3 id="tv-menu-title">{MENU_TITLES[menuPanel]}</h3>
               <button type="button" className="x" onClick={() => setMenuPanel(null)} aria-label="Close"></button>
@@ -2364,7 +2364,6 @@ export default function Home() {
       {confirmDel && (
         <ConfirmDialog
           title="Are you sure you want to delete this?"
-          message={`The bill from ${confirmDel.m} moves to Deleted bills, where you can restore it.`}
           onCancel={() => setConfirmDel(null)}
           onConfirm={() => confirmDeleteBill()}
         />
@@ -2372,7 +2371,6 @@ export default function Home() {
       {confirmView && (
         <ConfirmDialog
           title="Are you sure you want to delete this?"
-          message={`"${confirmView.name}" will be removed from My Travel. Its bills are kept, and sharing it stops.`}
           onCancel={() => setConfirmView(null)}
           onConfirm={async () => { const v = confirmView; setConfirmView(null); await deleteViewNow(v); }}
         />

@@ -196,6 +196,38 @@ jobs:
             chmod 600 .env.new && mv .env.new .env
             echo "AWS settings written to .env (bucket: $AWS_S3_BUCKET)."
 
+      - name: Sync email (SMTP) settings to the server .env
+        if: env.VPS_HOST != ''
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_PASS
+          script: |
+            set -e
+            cd "/srv/apps/travelogue"
+            if [ -z "$SMTP_HOST" ] || [ -z "$SMTP_USER" ] || [ -z "$SMTP_PASS" ]; then
+              echo "SMTP secrets not set in GitHub; leaving .env unchanged."; exit 0
+            fi
+            cp .env .env.bak
+            grep -vE '^(SMTP_HOST|SMTP_PORT|SMTP_USER|SMTP_PASS|EMAIL_FROM)=' .env.bak > .env.new || true
+            {
+              printf 'SMTP_HOST=%s\n' "$SMTP_HOST"
+              printf 'SMTP_PORT=%s\n' "${SMTP_PORT:-587}"
+              printf 'SMTP_USER=%s\n' "$SMTP_USER"
+              printf 'SMTP_PASS=%s\n' "$SMTP_PASS"
+              # Gmail only sends "from" the signed-in account.
+              printf 'EMAIL_FROM=Travelogue <%s>\n' "$SMTP_USER"
+            } >> .env.new
+            chmod 600 .env.new && mv .env.new .env
+            echo "SMTP settings written to .env (host: $SMTP_HOST)."
+
       # Deploys the exact image built for this commit; roll back by re-running an older workflow run.
       - name: Pull the new image and restart
         if: env.VPS_HOST != ''
@@ -218,6 +250,7 @@ jobs:
             docker ps --filter name=travelogue --format '{{.Names}} {{.Image}} {{.Status}}'
             docker logs --tail 15 travelogue
             docker logs travelogue 2>&1 | grep -m1 'Bill files are stored' || true
+            docker logs travelogue 2>&1 | grep -m1 -E 'OTP email delivery|SMTP is not configured|OTP_DEV_MODE' || true
             [ "$status" = healthy ] || { echo "Container did not become healthy"; exit 1; }
             docker image prune -f >/dev/null
 

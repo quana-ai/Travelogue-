@@ -3806,3 +3806,5 @@ main { padding-top: 12px; }
 .tv-info-list { gap: 8px; }
 .tv-info-list li { padding: 10px 12px; }
 img.tv-photo { object-position: center 30%; }
+/* Support and privacy panels: centred card */
+.tv-modal.tv-mid { width: min(440px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; border-radius: 18px; margin: 0 auto; }
