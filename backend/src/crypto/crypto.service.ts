@@ -43,6 +43,19 @@ export class CryptoService {
   }
 
   /**
+   * Like decryptField, but never throws: a value that cannot be decrypted (for example one
+   * written with a different ENCRYPTION_KEY) comes back as null, so one unreadable bill
+   * does not break whole lists or the sign-in that loads them. Nothing is changed or deleted.
+   */
+  decryptFieldSafe(serializedPayload?: string | null): string | null {
+    try {
+      return this.decryptField(serializedPayload);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Decrypt a ciphertext string back into plain text.
    */
   decryptField(serializedPayload?: string | null): string {

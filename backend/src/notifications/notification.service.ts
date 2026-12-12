@@ -114,6 +114,8 @@ export class NotificationService {
       return true;
     } catch (error) {
       this.logger.error(`Support email failed: ${error instanceof Error ? error.message : error}`);
+      // Keep the report in the server log so it is not lost while email is broken.
+      this.logger.warn(`[SUPPORT - email failed] ${subject}\n${text}`);
       throw new ServiceUnavailableException('We could not send your report right now. Please try again shortly.');
     }
   }

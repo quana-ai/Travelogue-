@@ -258,16 +258,16 @@ export class BillsService implements OnModuleInit {
 
     // Decrypt sensitive fields for response
     const results = bills.map((b) => {
-      const merchant = this.cryptoService.decryptField(b.encryptedMerchant);
-      const billNo = this.cryptoService.decryptField(b.encryptedBillNo);
-      const total = this.cryptoService.decryptField(b.encryptedTotal);
-      const tax = this.cryptoService.decryptField(b.encryptedTax);
-      const payment = this.cryptoService.decryptField(b.encryptedPayment);
-      const items = this.cryptoService.decryptField(b.encryptedItems);
+      const merchant = this.cryptoService.decryptFieldSafe(b.encryptedMerchant);
+      const billNo = this.cryptoService.decryptFieldSafe(b.encryptedBillNo);
+      const total = this.cryptoService.decryptFieldSafe(b.encryptedTotal);
+      const tax = this.cryptoService.decryptFieldSafe(b.encryptedTax);
+      const payment = this.cryptoService.decryptFieldSafe(b.encryptedPayment);
+      const items = this.cryptoService.decryptFieldSafe(b.encryptedItems);
 
       return {
         id: b.id,
-        merchant: b.status === 'INVALID_DOCUMENT' ? 'Not a bill' : merchant || 'Unknown Merchant',
+        merchant: b.status === 'INVALID_DOCUMENT' ? 'Not a bill' : merchant === null && b.encryptedMerchant ? 'Unreadable bill' : merchant || 'Unknown Merchant',
         billNo,
         total: b.status === 'INVALID_DOCUMENT' ? '' : total || '0.00',
         tax,

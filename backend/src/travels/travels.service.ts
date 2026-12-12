@@ -147,8 +147,8 @@ export class TravelsService {
     const invalid = b.status === 'INVALID_DOCUMENT';
     return {
       id: b.id,
-      merchant: invalid ? 'Not a bill' : this.cryptoService.decryptField(b.encryptedMerchant) || 'Unknown Merchant',
-      total: invalid ? '' : this.cryptoService.decryptField(b.encryptedTotal) || '0.00',
+      merchant: invalid ? 'Not a bill' : this.cryptoService.decryptFieldSafe(b.encryptedMerchant) || 'Unknown Merchant',
+      total: invalid ? '' : this.cryptoService.decryptFieldSafe(b.encryptedTotal) || '0.00',
       currency: b.currency,
       date: b.date,
       status: b.status,
@@ -165,7 +165,7 @@ export class TravelsService {
     let business = 0;
     for (const b of bills) {
       if (b.deletedAt || b.status === 'INVALID_DOCUMENT') continue;
-      const amount = parseAmount(this.cryptoService.decryptField(b.encryptedTotal));
+      const amount = parseAmount(this.cryptoService.decryptFieldSafe(b.encryptedTotal));
       // Everything in a personal travel is personal: it never counts towards Finance.
       if (b.isPersonal || t.type === 'PERSONAL') personal += amount;
       else business += amount;

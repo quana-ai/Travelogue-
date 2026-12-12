@@ -31,7 +31,7 @@ export class SharesService {
         targetType: share.billId ? 'bill' : 'view',
         targetId: share.billId || share.viewId,
         targetName: share.bill
-          ? this.cryptoService.decryptField(share.bill.encryptedMerchant) || 'Unknown Merchant'
+          ? this.cryptoService.decryptFieldSafe(share.bill.encryptedMerchant) || 'Unknown Merchant'
           : share.view?.name || '',
         recipientContact: share.recipientContact,
         expiresAt: share.expiresAt,
@@ -95,7 +95,7 @@ export class SharesService {
       if (!bill) throw new NotFoundException('Bill not found');
       target = {
         billId: bill.id,
-        name: this.cryptoService.decryptField(bill.encryptedMerchant) || 'Unknown Merchant',
+        name: this.cryptoService.decryptFieldSafe(bill.encryptedMerchant) || 'Unknown Merchant',
       };
     } else {
       const view = await this.prisma.view.findFirst({ where: { id: dto.targetId, userId } });
@@ -157,13 +157,13 @@ export class SharesService {
   private presentBill(bill: any) {
     return {
       id: bill.id,
-      merchant: this.cryptoService.decryptField(bill.encryptedMerchant) || 'Unknown Merchant',
-      billNo: this.cryptoService.decryptField(bill.encryptedBillNo),
-      total: this.cryptoService.decryptField(bill.encryptedTotal) || '0.00',
-      tax: this.cryptoService.decryptField(bill.encryptedTax),
+      merchant: this.cryptoService.decryptFieldSafe(bill.encryptedMerchant) || 'Unknown Merchant',
+      billNo: this.cryptoService.decryptFieldSafe(bill.encryptedBillNo),
+      total: this.cryptoService.decryptFieldSafe(bill.encryptedTotal) || '0.00',
+      tax: this.cryptoService.decryptFieldSafe(bill.encryptedTax),
       currency: bill.currency,
-      payment: this.cryptoService.decryptField(bill.encryptedPayment),
-      items: this.cryptoService.decryptField(bill.encryptedItems),
+      payment: this.cryptoService.decryptFieldSafe(bill.encryptedPayment),
+      items: this.cryptoService.decryptFieldSafe(bill.encryptedItems),
       date: bill.date,
       status: bill.status,
       category: bill.category,
